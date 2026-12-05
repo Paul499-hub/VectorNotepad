@@ -11,6 +11,7 @@ const deleteNoteBtnEl = document.getElementById("delete")
 const attachFileBtnEl = document.getElementById("attach")
 const SQLSearchBtnEl = document.getElementById("keyword")
 const bm25SearchBtnEl = document.getElementById("bm25")
+const hybridSearchBtnEl = document.getElementById("hybrid")
 const editNoteBtnEl = document.getElementById("edit")
 const saveNoteBtnEl = document.getElementById("save")
 // ======== OTHER ===============
@@ -189,6 +190,7 @@ SQLSearchBtnEl.addEventListener("click", async ()=>{
     search_notes("keyword")
 })
 bm25SearchBtnEl.addEventListener("click", () => search_notes("bm25"))
+hybridSearchBtnEl.addEventListener("click", () => search_notes("hybrid"))
 // New note btn
 newNoteBtnEl.addEventListener("click", ()=>{
     if (isLoading) return
@@ -423,12 +425,20 @@ async function get_backend_json(url, options = {}) {
     return await resp.json()
 }
 
+function post_backend_json(url, payload) {
+    return get_backend_json(url, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+    })
+}
+
 // ----------- OTHER
 
 /**
  * 
  * @param {Map<number, Object>} notes_by_id - In memory notes to display in html
- * @param {boolean} show_score  - variable to determine if we show simmilarity scores or not
+ * @param {boolean} show_score - Whether to display search scores.
  */
 function fill_note_library(notes_by_id, show_score){
     for (const [id, note] of notes_by_id){
@@ -443,16 +453,17 @@ function fill_note_library(notes_by_id, show_score){
         fragment.querySelector(".note-preview").textContent = remove_md_markers(preview)
         fragment.querySelector(".note-meta").dataset.noteId = note.id 
         fragment.querySelector(".note-id").textContent = `ID / ${note.id}`
-        // Show score
-        if (show_score && note.score !== undefined){
+        const scoreEl = fragment.querySelector(".row-score")
+        if (show_score && note.rrf !== undefined) {
+            scoreEl.textContent = `rrf ${note.rrf.toFixed(4)}`
+        } else if (show_score && note.score !== undefined){
             if (note.reranked_score !== undefined){
-                fragment.querySelector(".row-score").textContent = `rank ${note.reranked_score.toFixed(4)}`
+                scoreEl.textContent = `rank ${note.reranked_score.toFixed(4)}`
             }else {
-                fragment.querySelector(".row-score").textContent = `sim ${note.score.toFixed(4)}`
+                scoreEl.textContent = `sim ${note.score.toFixed(4)}`
             }
-            
         } else {
-            fragment.querySelector(".row-score").textContent = ``
+            scoreEl.textContent = ""
         }
         // Append template
         noteListEl.appendChild(fragment);
@@ -461,37 +472,37 @@ function fill_note_library(notes_by_id, show_score){
 }
 
 /**
- * Searches notes using vector similarity, substring matching, or BM25.
- * Clears the current selection and attachments, caches the results,
- * and rebuilds the library. Shows similarity scores only for vector search.
- * @param {"vector" | "keyword" | "bm25"} mode - Search method.
+ * Searches notes and rebuilds the library in result order.
+ * @param {"vector" | "keyword" | "bm25" | "hybrid"} mode - Search method.
  * @returns {Promise<void>}
  */
 async function search_notes(mode){
     if (isLoading) {return}
     const is_vector = mode === "vector"
+    const is_hybrid = mode === "hybrid"
     const s_text = ui_read_search_bar_text()
     ui_run_animation(libraryEl, "loading")
     isLoading = true
     let resp_json
     try {
-        if (is_vector) {
-            resp_json = await get_backend_json("/storage/similarity_search_chunks", {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({
-                    "text": s_text,
-                    "point_limit": vs_point_limit,
-                    "rerank": rerankButton.getAttribute("aria-pressed") === "true"
-                })
+        if (is_vector || is_hybrid) {
+            const vector_request = post_backend_json("/storage/similarity_search_chunks_batched", {
+                text: s_text,
+                point_limit: vs_point_limit,
+                rerank: rerankButton.getAttribute("aria-pressed") === "true"
             })
+            if (is_hybrid) {
+                const [vec_resp, bm25_resp] = await Promise.all([
+                    vector_request,
+                    post_backend_json("/sqlite/search_fts_bm25", {text: s_text})
+                ])
+                resp_json = await post_backend_json("/rrf/fuse", {bm25_resp, vec_resp})
+            } else {
+                resp_json = await vector_request
+            }
         } else {
             const endpoint = mode === "bm25" ? "/sqlite/search_fts_bm25" : "/sqlite/get"
-            resp_json = await get_backend_json(endpoint, {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({"text": s_text})
-            })
+            resp_json = await post_backend_json(endpoint, {text: s_text})
         }
     } catch (error) {
         console.error(error)
@@ -501,7 +512,7 @@ async function search_notes(mode){
         isLoading = false
         ui_stop_infinite_animation(libraryEl, "loading")
     }
-    lastSearchUsedScores = is_vector
+    lastSearchUsedScores = is_vector || is_hybrid
     // Clear main note UI 
     ui_clear_main_note_elements()
     mainNoteId = undefined
@@ -516,7 +527,7 @@ async function search_notes(mode){
     for (const r of resp_json){notes_by_id.set(r.id, r)}
     listHeadingEl.querySelector("#note-count").textContent = notes_by_id.size // Display updated note count
     noteListEl.innerHTML = "" // Clear current note list html
-    fill_note_library(notes_by_id, is_vector) // Display in-memory notes with scores
+    fill_note_library(notes_by_id, lastSearchUsedScores)
 }
 
 

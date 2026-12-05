@@ -9,6 +9,7 @@ class IN_SimilaritySearchRequest(BaseModel):
     point_limit: int = Field(gt=0, lt=99999)
     note_limit: int | None = Field(default=None, gt=0, lt=99999)
     rerank: bool = True
+    rrf: bool = False # collects cache for reciprocal rank fusion
 
 class IN_FTS_BM25_SearchRequest(BaseModel):
     text: str
@@ -17,3 +18,7 @@ class IN_FTS_BM25_SearchRequest(BaseModel):
 class IN_UpdateRequest(BaseModel):
     id: int = Field(gt=0, lt=99999)
     text: str
+
+class IN_RRF(BaseModel):
+    bm25_resp: list[dict]
+    vec_resp: list[dict]

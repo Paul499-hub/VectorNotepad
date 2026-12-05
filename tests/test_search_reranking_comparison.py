@@ -6,6 +6,7 @@ from statistics import mean, median
 from time import perf_counter
 
 import tests.reusable as reusable
+from tests.data.bad_queries import BAD_QUERY_CANDIDATES, BAD_QUERIES, UNANSWERABLE_BAD_QUERIES
 from tests.data.reranker_messy_notes import MESSY_CANDIDATES, MESSY_QUERIES
 from tests.data.vocabulary_mismatch import VOCABULARY_CANDIDATES, VOCABULARY_QUERIES
 from tests.test_reranker_quality import CANDIDATES, HARD_CANDIDATES, HARD_QUERIES, QUERIES
@@ -41,6 +42,7 @@ class SearchRerankingComparisonTest(unittest.TestCase):
             ("hard", HARD_CANDIDATES, HARD_QUERIES),
             ("messy_notes", MESSY_CANDIDATES, MESSY_QUERIES),
             ("vocabulary_mismatch", VOCABULARY_CANDIDATES, VOCABULARY_QUERIES),
+            ("bad_queries", BAD_QUERY_CANDIDATES, BAD_QUERIES + UNANSWERABLE_BAD_QUERIES),
         ):
             self.assertEqual(
                 reusable.request("GET", "/sqlite/count_notes"), 0,
@@ -70,15 +72,22 @@ class SearchRerankingComparisonTest(unittest.TestCase):
 
             self.assertTrue(self.doCleanups(), f"Failed to clean up the {dataset} dataset")
             rows.extend(dataset_rows)
-            metrics = {"query_count": len(dataset_rows), "candidates_per_query": len(candidates)}
+            answerable = [row for row in dataset_rows if row["expected_note"] is not None]
+            unanswerable = [row for row in dataset_rows if row["expected_note"] is None]
+            metrics = {"query_count": len(answerable), "candidates_per_query": len(candidates)}
             for mode in ("off", "on"):
-                ranks = [row[f"rerank_{mode}_rank"] for row in dataset_rows]
+                ranks = [row[f"rerank_{mode}_rank"] for row in answerable]
                 metrics[f"rerank_{mode}"] = {
                     "hit_at_1": mean(rank == 1 for rank in ranks),
                     "hit_at_3": mean(rank is not None and rank <= 3 for rank in ranks),
                     "mrr": mean(1 / rank if rank is not None else 0 for rank in ranks),
-                    "median_latency_ms": median(row[f"rerank_{mode}_latency_ms"] for row in dataset_rows),
+                    "median_latency_ms": median(row[f"rerank_{mode}_latency_ms"] for row in answerable),
                 }
+                if unanswerable:
+                    metrics[f"rerank_{mode}"]["unanswerable"] = {
+                        "query_count": len(unanswerable),
+                        "queries_with_results": sum(bool(row[f"rerank_{mode}_ranked_notes"]) for row in unanswerable),
+                    }
             summary["datasets"][dataset] = metrics
 
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")

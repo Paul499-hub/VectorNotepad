@@ -88,24 +88,27 @@ class StorageService:
         if payload.rerank:
             if not note_orms:
                 return []
-            chunks: list[str] = []
+            chunks: list[str] = [] # Chunk text
             chunk_note_ids: list[int] = []
             for note in note_orms:
                 for chunk in self._chunk(note.text, window_size=512, overlap=64):
                     chunks.append(chunk)
                     chunk_note_ids.append(note.id)
             scores = self.reranking_svc.rerank(payload.text, chunks)
+            # Map how scores map to each chunk and note
             best_scores: dict[int, float] = {}
             for note_id, score in zip(chunk_note_ids, scores, strict=True):
                 score = float(score)
+                # Deduplicate id's, merges by best current score for this note_id of a chunk
                 best_scores[note_id] = max(best_scores.get(note_id, score), score)
-            ranked_notes = sorted(
+            ranked_notes = sorted( # <-- Sorts the returned list
                 note_orms,
                 key=lambda note: best_scores[note.id],
                 reverse=True,
             )
             return [
                 {
+                    
                     "id": note.id,
                     "score": memory[note.id],
                     "reranked_score": best_scores[note.id],
@@ -123,7 +126,7 @@ class StorageService:
                     "html_md" : parse_into_markdown(n.text),
                     #"preview": f'{" ".join(n.text.split())[:50]}...' #<-- remove newlines / tabs
                 }
-                for n in sorted(note_orms, key=lambda note: memory[note.id], reverse=True)
+                for n in sorted(note_orms, key=lambda note: memory[note.id], reverse=True) # <-- sort by vector scores
             ]
 
     def store_files(self, payload: list[FileCreate]):
@@ -265,9 +268,11 @@ class StorageService:
                         "score": memory[n.id],      # Vector search memory score
                         "reranked_score": r_score,  # Reranked score
                         "text": n.text,
-                        "html_md": parse_into_markdown(n.text)
+                        "html_md": parse_into_markdown(n.text),
                     })
-                return [n for n in sorted(out, key=lambda el: el["reranked_score"], reverse=True)]
+                _sorted = sorted(out, key=lambda el: el["reranked_score"], reverse=True)
+                return _sorted
+                # return [n for n in sorted(out, key=lambda el: el["reranked_score"], reverse=True)] # OLD
             else: # non re-ranking branch
                 return [
                     {

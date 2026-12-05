@@ -14,6 +14,7 @@ vv_tokenizer = None
 vv_model = None
 if False: # <--- disabled for now. POST `/vector_variant_generator/send_msg_to_ai` won't work. Plan is to load from url in future
     pass
+    vv_model_name = "Qwen/Qwen2.5-1.5B-Instruct"
     vv_model_name = "Qwen/Qwen2.5-3B-Instruct"
     #vv_model_name = "Qwen/Qwen3-4B-Instruct-2507"
     #vv_model_name = "Qwen/Qwen2.5-14B-Instruct"
