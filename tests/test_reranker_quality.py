@@ -6,6 +6,7 @@ from math import isfinite
 from statistics import mean
 
 import tests.reusable as reusable
+from tests.data.bad_queries import BAD_QUERY_CANDIDATES, BAD_QUERIES
 from tests.data.reranker_messy_notes import MESSY_CANDIDATES, MESSY_QUERIES
 from tests.data.vocabulary_mismatch import VOCABULARY_CANDIDATES, VOCABULARY_QUERIES
 
@@ -96,6 +97,7 @@ class RerankerQualityTest(unittest.TestCase):
             ("hard", HARD_CANDIDATES, HARD_QUERIES),
             ("messy_notes", MESSY_CANDIDATES, MESSY_QUERIES),
             ("vocabulary_mismatch", VOCABULARY_CANDIDATES, VOCABULARY_QUERIES),
+            ("bad_queries", BAD_QUERY_CANDIDATES, BAD_QUERIES),
         ):
             dataset_rows = self.score_queries(reranker, name, candidates, queries)
             rows.extend(dataset_rows)

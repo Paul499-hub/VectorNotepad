@@ -1,16 +1,16 @@
-
-from app.services.vector_variant_generator import VectorVariantGeneratorService
+from app.services.reciprocal_ranking import ReciprocalRankingService
 from app.services.reranking import RerankingService
 from app.services.embedding import EmbeddingService
 from app.services.storage import StorageService
 from app.services.sqlite import SQLiteService
 from app.services.qdrant import QdrantService
+from app.services.ai import AIService
 from app.core.config import settings
 
 sqlite_svc = SQLiteService()
 embedding_svc = EmbeddingService()
 reranking_svc = RerankingService()
-vector_variant_svc = VectorVariantGeneratorService()
+ai_svc = AIService()
 qdrant_svc = QdrantService(
     embedding_svc=embedding_svc,
     host=settings.qdrant_host,
@@ -21,3 +21,4 @@ storage_svc = StorageService(
     sqlite_svc=sqlite_svc,
     reranking_svc=reranking_svc
 )
+rrf_svc = ReciprocalRankingService(sqlite_svc=sqlite_svc, storage_svc=storage_svc)

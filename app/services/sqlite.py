@@ -205,7 +205,7 @@ class SQLiteService():
                     "id": row["id"],
                     "text": row["text"],
                     "score": row["score"],
-                    "html_md": parse_into_markdown(row["text"])
+                    "html_md": parse_into_markdown(row["text"]),
                 } 
                 for row in rows
             ]

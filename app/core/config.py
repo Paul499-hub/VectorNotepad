@@ -14,5 +14,6 @@ class Settings:
         self.qdrant_vector_length:int = int(os.getenv("QDRANT_VECTOR_LENGTH"))
         self.sqlite_db_path:str = os.getenv("SQLITE_DB_PATH") 
         self.reranker_model:str = os.getenv("RERANKER_MODEL")
+        self.ai_model:str = os.getenv("AI_MODEL")
 
 settings = Settings()

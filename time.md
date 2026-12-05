@@ -26,3 +26,7 @@ Run script cpu with reload
 - Reranking drove most of the latency growth in both runs. The growth rate differed between the two setups.
 
 Logs: [CPU](tests/log/search_latency_20261127T171636048909Z.csv) · [GPU](tests/log/gpu/search_latency_20261127T174254618094Z.csv)
+
+
+
+TODO: solve later: StorageService line 94 : hardcoded reranker chunk window size and overlap. 
