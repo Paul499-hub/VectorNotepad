@@ -87,6 +87,13 @@ def r_vector_search(payload: IN_SimilaritySearchRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+@router.post("/similarity_search_chunks_batched", status_code=200)
+def r_vector_search(payload: IN_SimilaritySearchRequest):
+    try:
+        return storage_svc.vector_search_note_chunks_batched(payload)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 @router.post("/store_files", status_code=200)
 async def r_store_file(
         note_id: int = Form(...),

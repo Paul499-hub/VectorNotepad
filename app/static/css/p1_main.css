@@ -41,9 +41,19 @@ svg {
 }
 
 .search input::-webkit-search-cancel-button {
-    filter: grayscale(1) brightness(2);
+    -webkit-appearance: none;
+    width: 10px;
+    height: 10px;
+    background: var(--muted);
     cursor: pointer;
+    clip-path: polygon(
+        15% 0, 50% 35%, 85% 0, 100% 15%,
+        65% 50%, 100% 85%, 85% 100%, 50% 65%,
+        15% 100%, 0 85%, 35% 50%, 0 15%
+    );
 }
+
+
 
 [hidden] {
     display: none !important;
@@ -288,7 +298,7 @@ svg {
     min-height: 88px;
     flex-shrink: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(340px, 620px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 740px) minmax(0, 1fr);
     align-items: center;
     gap: 20px;
     padding: 16px 28px;

@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 # Modules
-from app.core.services import vector_variant_svc
+from app.core.services import ai_svc
 from app.schemas.ai import AiInput
 
 router = APIRouter(prefix="/vector_variant_generator", tags=["vector_variant_generator"])
@@ -10,7 +10,7 @@ def r_msg(
         payload: AiInput
         ):
     try:
-        return vector_variant_svc.msg_ai(msg=payload.msg)
+        return ai_svc.msg_ai(msg=payload.msg)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
