@@ -12,6 +12,7 @@ services:
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
       QDRANT_HOST: qdrant
       QDRANT_PORT: 6333
+      SQLITE_DB_PATH: data/venote_sqlite.db
     ports:
         - "127.0.0.1:48721:8000"
     depends_on:

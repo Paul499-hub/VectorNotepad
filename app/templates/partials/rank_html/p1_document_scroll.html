@@ -7,10 +7,24 @@
             <span id="document-reference">ID / 1</span>
         </div>
 
-        <div class="edit-bar" id="edit-bar" hidden>
+    <div class="edit-bar" id="edit-bar" hidden>
+        <div class="draft-options">
             <span>Session draft</span>
-            <button id="discard" type="button">Discard edits</button>
+            <label class="variant-option" id="variant-option" hidden>
+                <input
+                    type="checkbox"
+                    id="use-vector-variants"
+                    aria-describedby="variant-hint"
+                >
+                <span class="variant-copy">
+                    <span>Generate search variants with AI</span>
+                    <small id="variant-hint">Runs on save · saving takes longer</small>
+                </span>
+            </label>
         </div>
+
+        <button id="discard" type="button">Discard edits</button>
+    </div>
 
 
         <article class="card-content" id="card-content">

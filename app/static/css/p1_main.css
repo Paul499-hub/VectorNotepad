@@ -576,6 +576,92 @@ svg {
     font: inherit;
     white-space: nowrap;
 }
+.edit-bar .draft-options {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+}
+
+.edit-bar .variant-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 160ms ease;
+}
+
+.edit-bar .variant-option:hover {
+    color: var(--text);
+}
+
+.edit-bar .variant-option:has(input:checked) {
+    color: var(--accent);
+}
+
+.edit-bar .variant-option input {
+    appearance: none;
+    display: grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    border: 1px solid var(--faint);
+    border-radius: 0;
+    background: var(--bg);
+    cursor: pointer;
+    transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.edit-bar .variant-option input::before {
+    content: "";
+    width: 7px;
+    height: 4px;
+    border-left: 1.5px solid var(--accent);
+    border-bottom: 1.5px solid var(--accent);
+    transform: translateY(-1px) rotate(-45deg);
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+
+.edit-bar .variant-option input:checked {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.edit-bar .variant-option input:checked::before {
+    opacity: 1;
+}
+
+.edit-bar .variant-option input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+.edit-bar .variant-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.edit-bar .variant-copy small {
+    color: var(--faint);
+    font-size: 9px;
+}
+
+.edit-bar .variant-option:has(input:disabled) {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.edit-bar .variant-option input:disabled {
+    cursor: wait;
+}
+
+
 .app .workspace .document-scroll .document .editor {
     width: 100%;
     min-height: 52vh;

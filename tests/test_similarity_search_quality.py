@@ -10,18 +10,20 @@ from tests.data.reranker_messy_notes import MESSY_CANDIDATES, MESSY_QUERIES
 from tests.data.vocabulary_mismatch import VOCABULARY_CANDIDATES, VOCABULARY_QUERIES
 from tests.test_reranker_quality import CANDIDATES, HARD_CANDIDATES, HARD_QUERIES, QUERIES
 
-# -------- LAUNCH (CPU)
+# -------- LAUNCH 
+# (CPU)
 # docker compose -f docker-compose.cpu.test.yml up -d
 # docker compose -f docker-compose.cpu.test.yml exec backend python -m tests.test_similarity_search_quality -v
 
-# ====== DOWN (CPU)
-# docker compose -f docker-compose.cpu.test.yml down
-
-# -------- LAUNCH (GPU)
+# (GPU)
 # docker compose -f docker-compose.test.yml up -d
 # docker compose -f docker-compose.test.yml exec backend python3 -m tests.test_similarity_search_quality -v
 
-# ====== DOWN (GPU)
+# ====== DOWN 
+# (CPU)
+# docker compose -f docker-compose.cpu.test.yml down
+
+# (GPU)
 # docker compose -f docker-compose.test.yml down
 
 POINT_LIMIT = 150

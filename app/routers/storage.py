@@ -23,7 +23,7 @@ def r_save_note(
                 payload: NoteCreate
             ):
     try:
-        return storage_svc.save_note_chunks(text=payload.text)
+        return storage_svc.save_note_chunks(text=payload.text, use_vector_variants=payload.use_vector_variants)
         # "id": sqlite_saved_note.id,
         # "text": text,
         # "html_md": parse_into_markdown(text),

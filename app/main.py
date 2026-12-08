@@ -4,16 +4,18 @@ from fastapi import FastAPI
 import uvicorn
 import logging
 # Modules
-from app.routers.vector_variant_generator import router as vv_router
+from app.db.db import Base, engine, create_notes_fts
+from app.core.config import ROOT_DIR, APP_DIR
+from app.core.services import qdrant_svc
+# Routers
 from app.routers.embedding import router as embedding_router
 from app.routers.storage import router as storage_router
 from app.routers.qdrant import router as qdrant_router
 from app.routers.sqlite import router as sqlite_router
 from app.routers.rrf import router as rrf_router
-from app.db.db import Base, engine, create_notes_fts
+from app.routers.ai import router as ai_router
 from app.routers.ui import router as ui_router
-from app.core.config import ROOT_DIR, APP_DIR
-from app.core.services import qdrant_svc
+
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +43,7 @@ app.include_router(qdrant_router)
 app.include_router(sqlite_router)
 app.include_router(rrf_router)
 app.include_router(ui_router)
-app.include_router(vv_router)
+app.include_router(ai_router)
 
 @app.get("/")
 async def root():

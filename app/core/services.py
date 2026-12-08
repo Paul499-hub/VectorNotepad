@@ -19,6 +19,7 @@ qdrant_svc = QdrantService(
 storage_svc = StorageService(
     qdrant_svc=qdrant_svc,
     sqlite_svc=sqlite_svc,
-    reranking_svc=reranking_svc
+    reranking_svc=reranking_svc,
+    ai_svc=ai_svc
 )
 rrf_svc = ReciprocalRankingService(sqlite_svc=sqlite_svc, storage_svc=storage_svc)

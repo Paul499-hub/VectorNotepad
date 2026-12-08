@@ -28,6 +28,7 @@ from tests.test_similarity_search_quality import POINT_LIMIT
 # docker compose -f docker-compose.test.yml down
 
 
+
 class SearchRerankingComparisonTest(unittest.TestCase):
     def test_search_reranking_comparison(self):
         rows = []

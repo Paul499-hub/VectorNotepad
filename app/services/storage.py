@@ -1,6 +1,7 @@
 from app.services.reranking import RerankingService
 from app.services.qdrant import QdrantService
 from app.services.sqlite import SQLiteService
+from app.services.ai import AIService
 from app.db.models import NoteORM
 from app.db.db import SessionLocal
 from sqlalchemy import select
@@ -11,10 +12,17 @@ from app.schemas.file import FileCreate
 
 class StorageService:
     """## Abstract service, using `qdrant` + `sqlite` storage functionalities"""
-    def __init__(self, qdrant_svc: QdrantService, sqlite_svc: SQLiteService, reranking_svc: RerankingService ):
+    def __init__(
+                    self, 
+                    reranking_svc: RerankingService,
+                    qdrant_svc: QdrantService, 
+                    sqlite_svc: SQLiteService, 
+                    ai_svc: AIService
+                ):
         self.reranking_svc = reranking_svc
         self.qdrant_svc = qdrant_svc
         self.sqlite_svc = sqlite_svc
+        self.ai_svc = ai_svc
         
     def save_note(self, text:str):
         sqlite_saved_note:NoteORM = self.sqlite_svc.create_note(text=text)
@@ -133,10 +141,11 @@ class StorageService:
         return self.sqlite_svc.create_files(payload=payload)
 
     # --- CHUNK PART 
-    def save_note_chunks(self, text:str):
+    def save_note_chunks(self, text:str, use_vector_variants: bool = False):
         """
         ### Stores a note in sqlite + qdrant (chunked)
         Note is first stored in sqlite to get it's sqlite id.\n
+        Optionally store vector variants (non-batched) based on `use_vector_variants`
         Then we store embedded note vectors (optionally chunked if tokenized text len is too large)\n
         in qdrant - with:\n
             "sqlite_note_id": note_id,
@@ -153,8 +162,11 @@ class StorageService:
                 }
         ```
         """
-        sqlite_saved_note:NoteORM = self.sqlite_svc.create_note(text=text)
-        note_id:int = sqlite_saved_note.id
+        sqlite_saved_note: NoteORM = self.sqlite_svc.create_note(text=text)
+        note_id: int = sqlite_saved_note.id
+        if use_vector_variants:
+            variant:str = self.ai_svc.generate_variant(note_text=text)["ai_resp"]
+            self.qdrant_svc.store_vector_chunks(text=variant, note_id=note_id)
         last_chunk_idx = self.qdrant_svc.store_vector_chunks(text=text, note_id=note_id)["last_chunk_idx"]
         return {
             "id": sqlite_saved_note.id,
@@ -165,9 +177,7 @@ class StorageService:
 
     def vector_search_note_chunks(
                                 self, 
-                                payload: IN_SimilaritySearchRequest, 
-                                r_window_size:int=512, 
-                                r_overlap:int=64
+                                payload: IN_SimilaritySearchRequest
                             ):
         """
         ### Searches for vector in qdrant. 
@@ -199,7 +209,7 @@ class StorageService:
             out = []
             query = payload.text
             for n in note_orms:
-                chunked = list(self._chunk(n.text, window_size=r_window_size, overlap=r_overlap))
+                chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.rernaker_overlap))
                 # Get reranking scores for a single note reranker chunked
                 reranked = self.reranking_svc.rerank(query, chunked) # [float...]
                 # Must flatten to single score (max)
@@ -224,7 +234,6 @@ class StorageService:
                 }
                 for n in sorted(note_orms, key=lambda note: memory[note.id], reverse=True)
             ]
-
 
     def vector_search_note_chunks_batched(self, payload: IN_SimilaritySearchRequest):
             # Returned vector search points
@@ -252,7 +261,7 @@ class StorageService:
                 # Build lookup dict 
                 for idx, n in enumerate(note_orms):
                     # Chunk
-                    chunked = list(self._chunk(n.text, window_size=512, overlap=64))
+                    chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.rernaker_overlap))
                     chunked_all.extend(chunked)
                     lookup[idx] = {"start":temp, "end":temp+len(chunked)}
                     temp += len(chunked)
