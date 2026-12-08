@@ -28,6 +28,9 @@ import tests.reusable as reusable
 # QDRANT_VECTOR_LENGTH=384
 # RERANKER_MODEL=BAAI/bge-reranker-v2-m3
 
+# --------------------- INFO
+# This test compares vector search latency + rerank enabled latency difference [1, 5, 10, 20, 50, 100] notes.
+# Swap embedding / reranker model in .env (cpu or gpu)
 
 
 NOTE_COUNTS = (1, 5, 10, 20, 50, 100)

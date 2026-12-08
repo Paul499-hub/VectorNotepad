@@ -15,11 +15,13 @@ const hybridSearchBtnEl = document.getElementById("hybrid")
 const editNoteBtnEl = document.getElementById("edit")
 const saveNoteBtnEl = document.getElementById("save")
 // ======== OTHER ===============
+const vectorVariantsInputEl = document.getElementById("use-vector-variants")
 const attachmentCountEl = document.getElementById("attachment-count")
 const breadcrumbLabelEl = document.getElementById("breadcrumb-label")
 const docReferenceEl = document.getElementById("document-reference")
 const noteListLabelEl = document.getElementById("note-list-label")
 const mainNoteContentEl = document.getElementById("card-content")
+const variantOptionEl = document.getElementById("variant-option")
 const documentMetaEl = document.getElementById("document-meta")
 const attachFileInputEl = document.getElementById("file-input")
 const listHeadingEl = document.querySelector(".list-heading")
@@ -30,6 +32,7 @@ const editorInputEl = document.getElementById("editor")
 const fileListEl = document.getElementById("file-list")
 const editBarEl = document.getElementById("edit-bar")
 const libraryEl = document.getElementById("library")
+
 
 // note ID is in memory variable
 // pending attachments will have a new class so they can be targeted
@@ -126,7 +129,8 @@ function ui_show_main_note_edit_state(){
     editBarEl.hidden = false
     editorInputEl.hidden = false
     saveNoteBtnEl.hidden = false
-    
+    // Variant generation is currently supported only when creating a note.
+    variantOptionEl.hidden = mainNoteId !== undefined
 }
 
 
@@ -197,6 +201,7 @@ newNoteBtnEl.addEventListener("click", ()=>{
     // Clear main note UI 
     ui_clear_main_note_elements()
     mainNoteId = undefined
+    vectorVariantsInputEl.checked = false
     pending_files.length = 0 // clear pending files
     attachmentCountEl.textContent = `STORED ATTACHMENTS / 0` 
     ui_clear_attachments(".file-link") // Clear ALL attachments html
@@ -266,6 +271,7 @@ saveNoteBtnEl.addEventListener("click", async ()=> {
     if (isLoading) return
     isLoading = true
     editorInputEl.readOnly = true // Disable typing during saving
+    vectorVariantsInputEl.disabled = true // Disable variant controll
     ui_run_animation(libraryEl, "loading")
     try{
         let resp_json
@@ -273,7 +279,10 @@ saveNoteBtnEl.addEventListener("click", async ()=> {
             resp_json = await get_backend_json("/storage/save_note_chunks", { // "/storage/save_note"
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({"text":editorInputEl.value})
+                body: JSON.stringify({
+                    text: editorInputEl.value,
+                    use_vector_variants: vectorVariantsInputEl.checked
+                })
             })// {"id":..., "text":..., "html_md":..., "last_chunk_idx"}
             if (resp_json.last_chunk_idx){
                 alert(`Note was embedded into ${resp_json.last_chunk_idx} chunks`)
@@ -319,13 +328,15 @@ saveNoteBtnEl.addEventListener("click", async ()=> {
             console.error(error)
             alert("Note saved, but attachments failed. Click Save to retry.")
         }
-    } catch {
+    } catch(error) {
         console.error(error)
         alert("Could not complete the save.")
     } finally {
         isLoading = false
         editorInputEl.readOnly = false
         ui_stop_infinite_animation(libraryEl, "loading")
+        vectorVariantsInputEl.disabled = false // Enable vector variant controll
+        variantOptionEl.hidden = mainNoteId !== undefined
     }
 })
 // Delete note btn

@@ -6,7 +6,12 @@ from app.core.config import settings
 
 
 # ----------- Embedding into vectors for qdrant models
-embedding_model = SentenceTransformer(settings.embedding_model, trust_remote_code=True)
+embedding_model = SentenceTransformer(
+    settings.embedding_model, 
+    trust_remote_code=True
+)
+if settings.embedding_model == "Alibaba-NLP/gte-Qwen2-1.5B-instruct":
+    embedding_model[0].auto_model.config.use_cache = False
 
 # ----------- AI for variant_vector generation
 vv_model_name = None

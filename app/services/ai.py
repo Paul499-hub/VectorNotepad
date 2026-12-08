@@ -6,6 +6,7 @@ import time
 from app.core.config import settings
 
 def lock_decorator(func):
+    """### Thread locks `self.tokenizer` & `self.model`"""
     @wraps(func)
     def wrapper(self, *args, **kwargs):
         with self._load_lock: # Only one thread at the time
@@ -34,7 +35,12 @@ class AIService():
         self.tokenizer = None
         self._load_lock = Lock()
 
-    @time_decorator
+    def generate_variant(self, note_text: str):
+        """Generate a single(for now) vector variation"""
+        msg = f"Generate tags and keywords for following text >> {note_text} <<"
+        return self.msg_ai(msg)
+
+    #@time_decorator
     @lock_decorator
     def msg_ai(self, msg:str):
         messages = [{"role":"user", "content":msg}]
@@ -49,8 +55,11 @@ class AIService():
             **ai_input,
             max_new_tokens=128
         )
-        new_tokens = out[0][ai_input["input_ids"].shape[1]:]
+        new_tokens = out[0][ai_input["input_ids"].shape[1]:] # Remove prompt from response (generate returns prompt prefix)
         ai_resp = self.tokenizer.decode(new_tokens, skip_special_tokens=True)
-        return f"[input_device={input_device}]: {ai_resp}"
+        return {
+            "device": str(input_device), 
+            "ai_resp": ai_resp
+        }
 
     
