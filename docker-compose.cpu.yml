@@ -10,7 +10,8 @@ services:
     environment:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
-      SQLITE_DB_PATH: data/venote_cpu.db
+      #SQLITE_DB_PATH: data/venote_cpu.db
+      SQLITE_DB_PATH: data/venote_cpu.encrypted.db
     ports:
       - "127.0.0.1:48725:8000"
     depends_on:

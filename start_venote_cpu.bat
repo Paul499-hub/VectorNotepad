@@ -21,4 +21,7 @@ pause
 exit /b 1
 
 :ready
+docker compose -f docker-compose.cpu.yml exec backend python3 -m app.unlock_client
+if errorlevel 1 exit /b 1
+
 start "" "http://127.0.0.1:48725/ui/home"

@@ -11,6 +11,7 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       SQLITE_DB_PATH: data/venote_cpu_test.db
+      START_ENCRYPTED: "false"
     ports:
       - "127.0.0.1:48726:8000"
     depends_on:
