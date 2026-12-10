@@ -1,6 +1,7 @@
 import csv
 import json
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 TEST_API_URL = "http://127.0.0.1:8000" # API url within docker since test module will run inside
@@ -34,12 +35,18 @@ def request(method, path, payload=None, *, timeout=30) -> dict | list | int | No
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if body is not None else {}
     req = Request(f"{TEST_API_URL}{path}", data=body, headers=headers, method=method)
-    with urlopen(req, timeout=timeout) as response:
-        data = response.read()
-        return json.loads(data) if data else None
+    try:
+        with urlopen(req, timeout=timeout) as response:
+            data = response.read()
+            return json.loads(data) if data else None
+    except HTTPError as error:
+        with error:
+            detail = error.read().decode("utf-8", errors="replace")
+        error.add_note(f"{method} {path}: {detail or 'Empty response body'}")
+        raise
 
 
-def create_test_note_chunks(test_case, text: str) -> dict:
+def create_test_note_chunks(test_case, text: str, *, timeout=30) -> dict:
     """
     ## Create a test note using test api's `/storage/save_note_chunks` \n
     and register it's cleanup (delete call)
@@ -49,7 +56,7 @@ def create_test_note_chunks(test_case, text: str) -> dict:
     saved = create_test_note_chunks(self, note_text)
     ```
     """
-    note = request("POST", "/storage/save_note_chunks", {"text": text})
+    note = request("POST", "/storage/save_note_chunks", {"text": text}, timeout=timeout)
     test_case.addCleanup(request, "DELETE", f"/storage/del/{note['id']}")
     return note
 

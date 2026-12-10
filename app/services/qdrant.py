@@ -12,9 +12,9 @@ from app.core.config import settings
 
 
 class QdrantService:
-    def __init__(self, host:str, port:int, embedding_svc: EmbeddingService):
+    def __init__(self, host:str, port:int, embedding_svc: EmbeddingService, collection_name: str = "notes"):
         self.client = QdrantClient(host=host, port=port)
-        self.default_collection_name = "notes"
+        self.default_collection_name = collection_name
         self.test_collection_name = "test"
         self.embedding_svc = embedding_svc
 
@@ -83,9 +83,7 @@ class QdrantService:
 
     def embed_text(self, text:str) -> F_EmbedTextOut:
         # E5 models were trained with "passage/query" prefixes
-        text_to_embed = text
-        if settings.embedding_model == "intfloat/e5-large-v2":
-            text_to_embed = f"passage: {text_to_embed}"
+        text_to_embed = self.embedding_svc.passage_prefix + text
         emb_resp:F_EmbedTextOut = self.embedding_svc.embed_text(text=text_to_embed)
         self.validate_emb_response_len(emb_resp)
         return emb_resp, text_to_embed
@@ -182,9 +180,7 @@ class QdrantService:
         takes care of input and output of ebbedding chunks
         """
         # E5 models were trained with "passage/query" prefixes
-        prefix = ""
-        if settings.embedding_model == "intfloat/e5-large-v2":
-            prefix = "passage: "
+        prefix = self.embedding_svc.passage_prefix
         #emb_resp:F_EmbedTextOut = self.embedding_svc.embed_text_chunks(text=text_to_embed)
         for emb_resp in self.embedding_svc.embed_text_chunks(text=text, prefix=prefix ):
             self.validate_emb_response_len(emb_resp) # Check if length matched collection

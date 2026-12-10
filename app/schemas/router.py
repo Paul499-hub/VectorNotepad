@@ -9,9 +9,8 @@ class IN_SimilaritySearchRequest(BaseModel):
     point_limit: int = Field(gt=0, lt=99999)
     note_limit: int | None = Field(default=None, gt=0, lt=99999)
     rerank: bool = True
-    rrf: bool = False # collects cache for reciprocal rank fusion
     reranker_window_size: int = 512 
-    rernaker_overlap:int = 64
+    reranker_overlap:int = 64
 
 
 class IN_FTS_BM25_SearchRequest(BaseModel):

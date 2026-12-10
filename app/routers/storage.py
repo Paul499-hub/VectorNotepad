@@ -32,7 +32,6 @@ def r_save_note(
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
     
 @router.delete("/del/{note_id}")
 def r_delete_note(
@@ -47,6 +46,9 @@ def r_delete_note(
     
 @router.post("/recreate_from_sqlite_file", status_code=200)
 def r_recreate_from_sqlite():
+    """
+    ### Re-embeds existing SQLite notes into default collection
+    """
     try:
         return storage_svc.recreate_from_sqlite()
     except ValueError as e:
@@ -62,7 +64,6 @@ def r_update_note(
         return storage_svc.update_note(note_id=payload.id, text=payload.text)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-
 
 @router.patch("/update_note_chunks", status_code=200)
 def r_update_note(

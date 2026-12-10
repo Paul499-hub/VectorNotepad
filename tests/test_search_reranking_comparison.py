@@ -38,6 +38,11 @@ class SearchRerankingComparisonTest(unittest.TestCase):
             "point_limit": POINT_LIMIT,
             "datasets": {},
         }
+        print(
+            f"\nEmbedding model: {summary['embedding_model']}\n"
+            f"Reranker model: {summary['reranker_model']}\n",
+            flush=True,
+        )
         for dataset, candidates, queries in (
             ("original", CANDIDATES, QUERIES),
             ("hard", HARD_CANDIDATES, HARD_QUERIES),
@@ -89,7 +94,23 @@ class SearchRerankingComparisonTest(unittest.TestCase):
                         "query_count": len(unanswerable),
                         "queries_with_results": sum(bool(row[f"rerank_{mode}_ranked_notes"]) for row in unanswerable),
                     }
+            metrics["mrr_delta"] = metrics["rerank_on"]["mrr"] - metrics["rerank_off"]["mrr"]
             summary["datasets"][dataset] = metrics
+
+        datasets = summary["datasets"].values()
+        query_count = sum(metrics["query_count"] for metrics in datasets)
+        mrr_off, mrr_on = (
+            sum(metrics["query_count"] * metrics[f"rerank_{mode}"]["mrr"] for metrics in datasets)
+            / query_count
+            for mode in ("off", "on")
+        )
+        mrr_delta = mrr_on - mrr_off
+        summary["overall"] = {
+            "query_count": query_count,
+            "mrr_off": mrr_off,
+            "mrr_on": mrr_on,
+            "mrr_delta": mrr_delta,
+        }
 
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         csv_path = reusable.write_results_csv(
@@ -107,6 +128,12 @@ class SearchRerankingComparisonTest(unittest.TestCase):
                     f"Hit@3: {values['hit_at_3']:.3f} | MRR: {values['mrr']:.3f} | "
                     f"Median latency: {values['median_latency_ms']:.1f} ms"
                 )
+        dataset_deltas = " | ".join(
+            f"{dataset} {metrics['mrr_delta']:+.3f}" if metrics["mrr_delta"] else f"{dataset} 0.000"
+            for dataset, metrics in summary["datasets"].items()
+        )
+        print(f"MRR delta by dataset | {dataset_deltas}")
+        print(f"Overall MRR delta ({query_count} answerable queries) | Rerank on − off: {mrr_delta:+.3f}")
         print(f"Saved results to {csv_path.parent}", flush=True)
 
     def search(self, query, *, rerank, note_labels, timeout=120):

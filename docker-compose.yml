@@ -22,7 +22,7 @@ services:
       - hf_cache:/root/.cache/huggingface
       
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.20.2
     container_name: vn-qdrant
     ports:
       - "127.0.0.1:48722:6333" # JSON HTTP

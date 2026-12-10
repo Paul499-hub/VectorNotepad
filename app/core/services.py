@@ -15,6 +15,7 @@ qdrant_svc = QdrantService(
     embedding_svc=embedding_svc,
     host=settings.qdrant_host,
     port=settings.qdrant_port,
+    collection_name=settings.qdrant_collection_name,
 )
 storage_svc = StorageService(
     qdrant_svc=qdrant_svc,

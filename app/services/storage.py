@@ -209,7 +209,7 @@ class StorageService:
             out = []
             query = payload.text
             for n in note_orms:
-                chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.rernaker_overlap))
+                chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.reranker_overlap))
                 # Get reranking scores for a single note reranker chunked
                 reranked = self.reranking_svc.rerank(query, chunked) # [float...]
                 # Must flatten to single score (max)
@@ -261,7 +261,7 @@ class StorageService:
                 # Build lookup dict 
                 for idx, n in enumerate(note_orms):
                     # Chunk
-                    chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.rernaker_overlap))
+                    chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.reranker_overlap))
                     chunked_all.extend(chunked)
                     lookup[idx] = {"start":temp, "end":temp+len(chunked)}
                     temp += len(chunked)

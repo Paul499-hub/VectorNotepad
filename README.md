@@ -41,7 +41,10 @@ The application loads the configured embedding model at startup. The CUDA rerank
 These are recommendations, not measured minimum requirements. Memory usage
 depends on model selection, input lengths, and generation settings.
 
-
+## Changing embedder models (.env)
+1. DELETE /qdrant/collections/notes removes the old collection
+2. POST /qdrant/create_collection_default creates the empty collection
+3. POST /storage/recreate_from_sqlite_file re-embeds existing SQLite notes into it
 
 
 

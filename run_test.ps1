@@ -7,7 +7,10 @@ param(
     [string]$Mode = 'cpu',
 
     # Clear this mode's test databases before running; keep downloaded models.
-    [switch]$ResetData
+    [switch]$ResetData,
+
+    [ValidateScript({ $_ -gt 0 })]
+    [int]$StartupTimeoutMinutes = 5
 )
 
 $module = $TestName
@@ -82,8 +85,8 @@ try {
         throw "Could not start the $Mode test stack."
     }
 
-    Write-Host "Waiting for the $Mode test backend..."
-    $deadline = [DateTime]::UtcNow.AddMinutes(5)
+    Write-Host "Waiting up to $StartupTimeoutMinutes minutes for the $Mode test backend..."
+    $deadline = [DateTime]::UtcNow.AddMinutes($StartupTimeoutMinutes)
     while ($true) {
         try {
             Invoke-WebRequest -Uri $backendUrl -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop | Out-Null
@@ -91,7 +94,7 @@ try {
         } catch {
             if ([DateTime]::UtcNow -ge $deadline) {
                 docker compose -p $projectName -f $composeFile logs --tail 30 backend
-                throw "The $Mode test backend did not become ready."
+                throw "The $Mode test backend did not become ready within $StartupTimeoutMinutes minutes."
             }
             Start-Sleep -Seconds 2
         }
