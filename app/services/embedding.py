@@ -6,13 +6,18 @@ from collections.abc import Iterator
 class EmbeddingService:
     def __init__(self):
         self.tokenizer = embedding_model.tokenizer
-        self.chunk_overlap = 36
+        self.passage_prefix = "passage: " if settings.embedding_model == "intfloat/e5-large-v2" else ""
         # encode() adds special tokens to each chunk
         self.num_special_tokens = self.tokenizer.num_special_tokens_to_add(pair=False)
         self.chunk_limit = min(
-            embedding_model.max_seq_length,
+            128,
             embedding_model.max_seq_length - self.num_special_tokens
         )
+        prefix_tokens = self.tokenizer(
+            self.passage_prefix, truncation=False, add_special_tokens=False
+        )["input_ids"]
+        self.chunk_overlap = min(32, self.chunk_limit - len(prefix_tokens) - 1)
+        self._validate_chunk_overlap(self.chunk_overlap, self.chunk_limit, len(prefix_tokens))
 
 
     def embed_text(self, text:str) -> F_EmbedTextOut:
@@ -23,6 +28,29 @@ class EmbeddingService:
             "vector_size": len(vector),
         })
 
+    def update_chunk_limit(self, chunk_limit: int) -> int:
+        max_limit = embedding_model.max_seq_length - self.num_special_tokens
+        clipped = min(chunk_limit, max_limit)
+        prefix_tokens = self.tokenizer(
+            self.passage_prefix, truncation=False, add_special_tokens=False
+        )["input_ids"]
+        if not 0 <= self.chunk_overlap < clipped - len(prefix_tokens):
+            raise ValueError("Chunk limit must fit the prefix and leave room beyond the overlap")
+        self.chunk_limit = clipped
+        return clipped
+
+    def update_chunk_overlap(self, chunk_overlap: int) -> int:
+        prefix_tokens = self.tokenizer(
+            self.passage_prefix, truncation=False, add_special_tokens=False
+        )["input_ids"]
+        self._validate_chunk_overlap(chunk_overlap, self.chunk_limit, len(prefix_tokens))
+        self.chunk_overlap = chunk_overlap
+        return chunk_overlap
+
+    def _validate_chunk_overlap(self, chunk_overlap: int, chunk_limit: int, prefix_token_count: int) -> None:
+        if not 0 <= chunk_overlap < chunk_limit - prefix_token_count:
+            raise ValueError("Chunk overlap must be smaller than the token budget")
+
     def embed_text_chunks(self, text:str, prefix: str = "") -> Iterator[F_EmbedTextOut]:
         """### Yield embedded token chunks with overlap, prefix and special tokens accounted for"""
         p_tokens = embedding_model.tokenizer(prefix, truncation=False, add_special_tokens=False)["input_ids"]
@@ -30,16 +58,17 @@ class EmbeddingService:
         ttl = len(tokens) # Tokenized text length (full note)
         ptl = len(p_tokens) # Prefix token len
         # Validate chunk overlap
-        if not 0 <= self.chunk_overlap < self.chunk_limit - ptl:
-            raise ValueError("Chunk overlap must be smaller than the token budget")
+        chunk_overlap = self.chunk_overlap
+        chunk_limit = self.chunk_limit
+        self._validate_chunk_overlap(chunk_overlap, chunk_limit, ptl)
         # For loop through token in windows of chunk limit len, embed each one and yield
-        if ttl + ptl > self.chunk_limit:
+        if ttl + ptl > chunk_limit:
             chunk_count = 0
             while True:
                 chunk_count += 1
                 # Define window limits
                 start = 0
-                end = self.chunk_limit - ptl
+                end = chunk_limit - ptl
                 last = False
                 if end >= len(tokens):
                     end = len(tokens)
@@ -56,7 +85,7 @@ class EmbeddingService:
                     "vector_size": len(vector),
                     "chunk_index": chunk_count
                 })
-                del tokens[0:self.chunk_limit - self.chunk_overlap - ptl]
+                del tokens[0:chunk_limit - chunk_overlap - ptl]
                 if last: break
         else:
             vector = embedding_model.encode(prefix + text)

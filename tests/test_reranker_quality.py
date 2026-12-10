@@ -3,7 +3,8 @@ import os
 import unittest
 from datetime import datetime, timezone
 from math import isfinite
-from statistics import mean
+from statistics import mean, median
+from time import perf_counter
 
 import tests.reusable as reusable
 from tests.data.bad_queries import BAD_QUERY_CANDIDATES, BAD_QUERIES
@@ -107,7 +108,15 @@ class RerankerQualityTest(unittest.TestCase):
                 "hit_at_1": mean(row["hit_at_1"] for row in dataset_rows),
                 "hit_at_3": mean(row["hit_at_3"] for row in dataset_rows),
                 "mrr": mean(row["reciprocal_rank"] for row in dataset_rows),
+                "median_latency_ms": median(row["latency_ms"] for row in dataset_rows),
             }
+
+        overall = {
+            "query_count": len(rows),
+            "mrr": mean(row["reciprocal_rank"] for row in rows),
+            "median_latency_ms": median(row["latency_ms"] for row in rows),
+        }
+        summary["overall"] = overall
 
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         csv_path = reusable.write_results_csv(
@@ -119,15 +128,26 @@ class RerankerQualityTest(unittest.TestCase):
 
         print(f"\nReranker model: {model_name}")
         for name, metrics in summary["datasets"].items():
-            print(f"{name} | Hit@1: {metrics['hit_at_1']:.3f} | Hit@3: {metrics['hit_at_3']:.3f} | MRR: {metrics['mrr']:.3f}")
+            print(
+                f"{name} | Hit@1: {metrics['hit_at_1']:.3f} | Hit@3: {metrics['hit_at_3']:.3f} | "
+                f"MRR: {metrics['mrr']:.3f} | Median rerank latency: {metrics['median_latency_ms']:.1f} ms"
+            )
+        print(
+            f"Overall ({overall['query_count']} answerable queries) | MRR: {overall['mrr']:.3f} | "
+            f"Median rerank latency: {overall['median_latency_ms']:.1f} ms"
+        )
         print(f"Saved results to {csv_path.parent}", flush=True)
 
     def score_queries(self, reranker, dataset, candidates, queries):
         candidate_ids = list(candidates)
         candidate_texts = list(candidates.values())
+        reranker.rerank(queries[0][0], candidate_texts)  # Exclude warmup and lazy loading from timings.
         rows = []
         for query, expected_id in queries:
-            scores = [float(score) for score in reranker.rerank(query, candidate_texts)]
+            start = perf_counter()
+            predictions = reranker.rerank(query, candidate_texts)
+            latency_ms = (perf_counter() - start) * 1000
+            scores = [float(score) for score in predictions]
             self.assertEqual(len(scores), len(candidate_ids))
             self.assertTrue(all(isfinite(score) for score in scores), query)
             ranked_ids = [
@@ -146,6 +166,7 @@ class RerankerQualityTest(unittest.TestCase):
                 "hit_at_3": int(rank <= 3),
                 "reciprocal_rank": 1 / rank,
                 "ranked_notes": " ".join(ranked_ids),
+                "latency_ms": latency_ms,
             })
 
         return rows

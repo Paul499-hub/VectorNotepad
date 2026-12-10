@@ -40,3 +40,4 @@ qdrant_data/
 app/data/
 /tests/log/
 /tests/datasets/
+/tests/.cache/

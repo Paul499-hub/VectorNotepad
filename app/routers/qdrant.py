@@ -41,6 +41,12 @@ def r_delete_vector(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.delete("/collections/{collection_name}")
+def r_delete_collection(collection_name: str):
+    deleted = qdrant_svc.client.delete_collection(collection_name=collection_name)
+    return {"collection": collection_name, "deleted": deleted}
+
+
     
 # Un-used
 if False:

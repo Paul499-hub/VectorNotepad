@@ -33,9 +33,9 @@ import tests.reusable as reusable
 # Swap embedding / reranker model in .env (cpu or gpu)
 
 
-NOTE_COUNTS = (1, 5, 10, 20, 50, 100)
+NOTE_COUNTS = (1, 5, 10, 20, 50, 100, 200, 500)
 REPEATS = 3
-POINT_LIMIT = 150
+POINT_LIMIT = 2_000
 # Match the character windows used by /storage/similarity_search_chunks.
 RERANK_WINDOW_SIZE = 512
 RERANK_OVERLAP = 64
