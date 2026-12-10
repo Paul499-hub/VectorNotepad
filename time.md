@@ -1173,5 +1173,16 @@ Hybrid search outperforms raw bm25 in every aspect.
 
 
 ### Try encryption git branch
+One time run
+```
+docker compose -f docker-compose.cpu.yml stop backend
+docker compose -f docker-compose.cpu.yml build backend
+docker compose -f docker-compose.cpu.yml run --rm --no-deps backend python3 -m app.encrypt_sqlite
+```
+Add env var pointer to it in compose >
+SQLITE_DB_PATH: data/venote_cpu.encrypted.db
+
+
+### ### Test on gpu (swapped pyhon)
 
 ### Get graphs maybe or any visual representations you can get 

@@ -1,5 +1,5 @@
 from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, URL
 from pathlib import Path
 # Modules
 from app.core.config import settings, APP_DIR
@@ -56,4 +56,42 @@ def enable_foreign_keys(dbapi_connection, connection_record):
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def unlock_database(path: Path, password: str) -> None:
+    import sqlcipher3
+    global engine 
+    if not password:
+        raise ValueError("The notebook password cannot be empty.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Connect using sqlcipher3 helper
+    def connect():
+        connection = sqlcipher3.connect(str(path), check_same_thread=False)
+        try:
+            connection.set_key(password)
+            connection.execute("PRAGMA temp_store=MEMORY").close()
+            connection.execute("PRAGMA foreign_keys=ON").close()
+            return connection
+        except Exception:
+            connection.close()
+            raise
+    # Create encrypted engine
+    encrypted_engine = create_engine(
+        URL.create("sqlite", database=str(path)),
+        module=sqlcipher3,
+        creator=connect,
+        hide_parameters=True,
+    )
+    try:
+        with encrypted_engine.connect() as connection:
+            connection.exec_driver_sql(
+                "SELECT count(*) FROM sqlite_master"
+            ).scalar_one()
+    except Exception:
+        encrypted_engine.dispose()
+        raise
+    engine.dispose()
+    engine = encrypted_engine
+    SessionLocal.configure(bind=engine)
+
 Base = declarative_base()

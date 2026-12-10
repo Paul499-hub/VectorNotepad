@@ -13,6 +13,7 @@ services:
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
       QDRANT_HOST: qdrant
       QDRANT_PORT: 6333
+      START_ENCRYPTED: "false"
     ports:
         - "127.0.0.1:48727:8000"
     depends_on:
