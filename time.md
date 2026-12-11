@@ -1175,14 +1175,151 @@ Hybrid search outperforms raw bm25 in every aspect.
 ### Try encryption git branch
 One time run
 ```
+# CPU
 docker compose -f docker-compose.cpu.yml stop backend
 docker compose -f docker-compose.cpu.yml build backend
 docker compose -f docker-compose.cpu.yml run --rm --no-deps backend python3 -m app.encrypt_sqlite
+
+# GPU
+docker compose -f docker-compose.yml stop backend
+docker compose -f docker-compose.yml build backend
+docker compose -f docker-compose.yml run --rm --no-deps backend python3 -m app.encrypt_sqlite
 ```
 Add env var pointer to it in compose >
 SQLITE_DB_PATH: data/venote_cpu.encrypted.db
 
+### Test on gpu (swapped pyhon)
+gpu works fine
+### Re-running the emb quality/latency tests on gpu
+```.\run_test.ps1 test_vector_search_quality -Mode gpu -ResetData```
 
-### ### Test on gpu (swapped pyhon)
+#### Embedding model: sentence-transformers/all-MiniLM-L6-v2 | params: 23M
+```
+test_vector_search_latency_quality (__main__.VectorSearchLatencyQualityTest) ...
+Embedding model: sentence-transformers/all-MiniLM-L6-v2
+original | Hit@1: 0.833 | Hit@3: 1.000 | MRR: 0.917 | Median latency: 19.2 ms
+hard | Hit@1: 0.625 | Hit@3: 1.000 | MRR: 0.771 | Median latency: 24.2 ms
+messy_notes | Hit@1: 0.625 | Hit@3: 1.000 | MRR: 0.812 | Median latency: 24.1 ms
+vocabulary_mismatch | Hit@1: 0.600 | Hit@3: 1.000 | MRR: 0.783 | Median latency: 30.6 ms
+bad_queries | Hit@1: 0.846 | Hit@3: 0.923 | MRR: 0.878 | Median latency: 34.5 ms
+bad_queries | No expected note | Returned results: 5/5
+personal_notes | Hit@1: 0.537 | Hit@3: 1.000 | MRR: 0.769 | Median latency: 70.0 ms
+Overall (105 answerable queries) | MRR: 0.804 | Median latency: 64.8 ms
+Saved results to /app/tests/log/vector_search_quality_20261210T233753422865Z
+ok
+```
+CPU latency (43.5 ms) -> GPU latency (64.8 ms)
+Interesting, small models can run faster on cpu...
+
+#### Embedding model: BAAI/bge-small-en | params: 33M
+```
+test_vector_search_latency_quality (__main__.VectorSearchLatencyQualityTest) ...
+Embedding model: BAAI/bge-small-en
+original | Hit@1: 0.833 | Hit@3: 1.000 | MRR: 0.917 | Median latency: 31.8 ms
+hard | Hit@1: 0.625 | Hit@3: 0.875 | MRR: 0.740 | Median latency: 33.1 ms
+messy_notes | Hit@1: 0.750 | Hit@3: 1.000 | MRR: 0.875 | Median latency: 30.2 ms
+vocabulary_mismatch | Hit@1: 0.700 | Hit@3: 0.900 | MRR: 0.825 | Median latency: 26.6 ms
+bad_queries | Hit@1: 0.615 | Hit@3: 0.846 | MRR: 0.740 | Median latency: 31.2 ms
+bad_queries | No expected note | Returned results: 5/5
+personal_notes | Hit@1: 0.630 | Hit@3: 0.981 | MRR: 0.810 | Median latency: 74.1 ms
+Overall (105 answerable queries) | MRR: 0.815 | Median latency: 69.8 ms
+Saved results to /app/tests/log/vector_search_quality_20261210T234046908692Z
+ok
+```
+(CPU) 55.0 ms -> (GPU) 69.8 ms
+CPU model still faster, MRR same
+
+#### Embedding model: BAAI/bge-base-en-v1.5 | params: 110M
+```
+Embedding model: BAAI/bge-base-en-v1.5
+test_vector_search_latency_quality (__main__.VectorSearchLatencyQualityTest) ... ok
+
+----------------------------------------------------------------------
+original | Hit@1: 1.000 | Hit@3: 1.000 | MRR: 1.000 | Median latency: 24.6 ms
+hard | Hit@1: 0.750 | Hit@3: 1.000 | MRR: 0.854 | Median latency: 33.0 ms
+messy_notes | Hit@1: 0.625 | Hit@3: 1.000 | MRR: 0.812 | Median latency: 35.3 ms
+vocabulary_mismatch | Hit@1: 0.700 | Hit@3: 1.000 | MRR: 0.833 | Median latency: 26.4 ms
+bad_queries | Hit@1: 0.923 | Hit@3: 0.923 | MRR: 0.930 | Median latency: 34.9 ms
+bad_queries | No expected note | Returned results: 5/5
+personal_notes | Hit@1: 0.667 | Hit@3: 1.000 | MRR: 0.833 | Median latency: 75.9 ms
+Overall (105 answerable queries) | MRR: 0.864 | Median latency: 69.2 ms
+Saved results to /app/tests/log/vector_search_quality_20261210T234300239754Z
+```
+(CPU) 52.8 ms -> (GPU) 69.2 ms
+
+#### Embedding model: BAAI/bge-large-en-v1.5 | params: 335M
+```
+test_vector_search_latency_quality (__main__.VectorSearchLatencyQualityTest) ...
+Embedding model: BAAI/bge-large-en-v1.5
+original | Hit@1: 1.000 | Hit@3: 1.000 | MRR: 1.000 | Median latency: 36.1 ms
+hard | Hit@1: 0.625 | Hit@3: 1.000 | MRR: 0.771 | Median latency: 43.0 ms
+messy_notes | Hit@1: 1.000 | Hit@3: 1.000 | MRR: 1.000 | Median latency: 45.2 ms
+vocabulary_mismatch | Hit@1: 0.700 | Hit@3: 1.000 | MRR: 0.833 | Median latency: 42.0 ms
+bad_queries | Hit@1: 0.769 | Hit@3: 0.923 | MRR: 0.865 | Median latency: 40.8 ms
+bad_queries | No expected note | Returned results: 5/5
+personal_notes | Hit@1: 0.778 | Hit@3: 1.000 | MRR: 0.886 | Median latency: 97.8 ms
+Overall (105 answerable queries) | MRR: 0.891 | Median latency: 79.1 ms
+Saved results to /app/tests/log/vector_search_quality_20261210T234611744190Z
+ok
+```
+(CPU) 122.3 ms -> (GPU) 79.1 ms
+Now gpu substantially outperforms in latency (1.55x)
+So 110M -> 335M is the zone where GPU starts overtaking cpu in my setup
+
+
+#### Embedding model: intfloat/e5-large-v2 |  params: 335M
+```
+Embedding model: intfloat/e5-large-v2
+test_vector_search_latency_quality (__main__.VectorSearchLatencyQualityTest) ... original | Hit@1: 1.000 | Hit@3: 1.000 | MRR: 1.000 | Median latency: 51.8 ms
+hard | Hit@1: 0.500 | Hit@3: 0.875 | MRR: 0.698 | Median latency: 41.9 ms
+messy_notes | Hit@1: 0.875 | Hit@3: 1.000 | MRR: 0.938 | Median latency: 38.1 ms
+vocabulary_mismatch | Hit@1: 0.700 | Hit@3: 1.000 | MRR: 0.850 | Median latency: 50.7 ms
+bad_queries | Hit@1: 0.923 | Hit@3: 0.923 | MRR: 0.927 | Median latency: 37.6 ms
+bad_queries | No expected note | Returned results: 5/5
+personal_notes | Hit@1: 0.593 | Hit@3: 1.000 | MRR: 0.796 | Median latency: 97.7 ms
+Overall (105 answerable queries) | MRR: 0.844 | Median latency: 80.3 ms
+Saved results to /app/tests/log/vector_search_quality_20261210T233251347740Z
+ok
+```
+(CPU) 135.5 ms -> (GPU) 80.3 ms
+
+
+#### Embedding model: Alibaba-NLP/gte-Qwen2-1.5B-instruct | params: 1.5B
+```
+Embedding model: Alibaba-NLP/gte-Qwen2-1.5B-instruct
+test_vector_search_latency_quality (__main__.VectorSearchLatencyQualityTest) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 33.781s
+
+OK
+original | Hit@1: 0.917 | Hit@3: 1.000 | MRR: 0.958 | Median latency: 60.2 ms
+hard | Hit@1: 0.750 | Hit@3: 0.875 | MRR: 0.844 | Median latency: 87.9 ms
+messy_notes | Hit@1: 1.000 | Hit@3: 1.000 | MRR: 1.000 | Median latency: 74.6 ms
+vocabulary_mismatch | Hit@1: 0.800 | Hit@3: 1.000 | MRR: 0.900 | Median latency: 86.4 ms
+bad_queries | Hit@1: 0.923 | Hit@3: 1.000 | MRR: 0.962 | Median latency: 80.7 ms
+bad_queries | No expected note | Returned results: 5/5
+personal_notes | Hit@1: 0.648 | Hit@3: 1.000 | MRR: 0.824 | Median latency: 112.4 ms
+Overall (105 answerable queries) | MRR: 0.879 | Median latency: 103.2 ms
+Saved results to /app/tests/log/vector_search_quality_20261210T235332207462Z
+```
+(CPU) timeout -> (GPU) 103.2 ms
+
+
+#### Note - docker memory bottleneck (can't download 7B model)
+My docker might have a memory bottleneck 9.7 GiB RAM
+Check memory limit 
+>>> [Math]::Round([double](docker info --format '{{.MemTotal}}') / 1GB, 2)
+Open WSL config 
+>>> notepad "$env:USERPROFILE\.wslconfig"
+Quit Docker Desktop completely.
+Run this in PowerShell to stop WSL so the new limit can take effect 
+>>> wsl --shutdown
+Reopen docker and verify limit
+>>> [Math]::Round([double](docker info --format '{{.MemTotal}}') / 1GB, 2)
+Result:
+>>> 35.24
+Old was 9.7.
+
 
 ### Get graphs maybe or any visual representations you can get 

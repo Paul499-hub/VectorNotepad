@@ -65,8 +65,8 @@ app.include_router(ui_router)
 app.include_router(ai_router)
 
 @app.get("/")
-async def root():
-    return {"status": "ok"}
+async def root(request: Request): # FastAPI supplies request
+    return {"status": "ok", "locked": request.app.state.locked }
 
 @app.post("/unlock")
 def unlock(payload: UnlockRequest, request: Request):
