@@ -25,6 +25,7 @@ class StorageService:
         self.ai_svc = ai_svc
         
     def save_note(self, text:str):
+        self.qdrant_svc.validate_collection_dim()
         sqlite_saved_note:NoteORM = self.sqlite_svc.create_note(text=text)
         note_id:int = sqlite_saved_note.id
         self.qdrant_svc.store_vector(text=text,note_id=note_id)
@@ -44,6 +45,7 @@ class StorageService:
     
     def recreate_from_sqlite(self):
         """Re build all Qdrant points from SQLite source"""
+        self.qdrant_svc.validate_collection_dim()
         session = SessionLocal()
         try:
             self.qdrant_svc.clear_points()
@@ -56,6 +58,7 @@ class StorageService:
             session.close()
 
     def update_note(self, note_id: int, text: str):
+        self.qdrant_svc.validate_collection_dim()
         update_dict:dict = self.sqlite_svc.update_note(note_id, text)
         self.qdrant_svc.delete_vector(note_id)
         self.qdrant_svc.store_vector(text, note_id)
@@ -70,6 +73,7 @@ class StorageService:
         Deletes all Qdrant points where payload.sqlite_note_id == note_id
         Recreates chunked Qdrant points using new given `text`
         """
+        self.qdrant_svc.validate_collection_dim()
         update_dict:dict = self.sqlite_svc.update_note(note_id, text)
         self.qdrant_svc.delete_vector(note_id)
         self.qdrant_svc.store_vector_chunks(text, note_id)
@@ -162,12 +166,14 @@ class StorageService:
                 }
         ```
         """
-        sqlite_saved_note: NoteORM = self.sqlite_svc.create_note(text=text)
+        self.qdrant_svc.validate_collection_dim()
+        sqlite_saved_note: NoteORM = self.sqlite_svc.create_note(text=text, status="pending")
         note_id: int = sqlite_saved_note.id
         if use_vector_variants:
             variant:str = self.ai_svc.generate_variant(note_text=text)["ai_resp"]
             self.qdrant_svc.store_vector_chunks(text=variant, note_id=note_id)
         last_chunk_idx = self.qdrant_svc.store_vector_chunks(text=text, note_id=note_id)["last_chunk_idx"]
+        self.sqlite_svc.mark_note_ready(note_id)
         return {
             "id": sqlite_saved_note.id,
             "text": text,
@@ -235,64 +241,119 @@ class StorageService:
                 for n in sorted(note_orms, key=lambda note: memory[note.id], reverse=True)
             ]
 
+    def _old_vector_search_note_chunks_batched(self, payload: IN_SimilaritySearchRequest):
+        # Returned vector search points
+        vector_points: list[dict] = self.qdrant_svc.similarity_search(payload) 
+        # Many vector retrieved points can share same sqlite_id (chunks) - deduplicate
+        # Find highest score for each matching sqlite_id 
+        memory: dict[int, float] = {} # Key = sqlite_id: int , value = score: float 
+        for vp in vector_points:
+            sid, score = int(vp["sqlite_id"]), vp["score"]
+            if sid in memory:
+                memory[sid] = max(memory[sid], score)
+            else:
+                memory[sid] = score
+        sqlite_ids = memory.keys()
+        # Find actual note text from SQLite 
+        note_orms: list[NoteORM] = self.sqlite_svc.find_notes_by_ids(ids = sqlite_ids)
+        # Chunk note orm text here for reranker so text does not truncate in reranker anymore
+        if payload.rerank:
+            # Build lookup (for reranker batching)
+            out = []
+            temp = 0
+            lookup = {} # parent note idx => {"start", "end"}
+            chunked_all = []
+            query = payload.text
+            # Build lookup dict 
+            for idx, n in enumerate(note_orms):
+                # Chunk
+                chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.reranker_overlap))
+                chunked_all.extend(chunked)
+                lookup[idx] = {"start":temp, "end":temp+len(chunked)}
+                temp += len(chunked)
+            # Rerank using lookup slices - pass all note chunks
+            reranked = self.reranking_svc.rerank(query, chunked_all) # [float...]
+            # Use lookup dict to flatten r_scores using max
+            for idx, n in enumerate(note_orms):
+                mapped: dict = lookup[idx]
+                r_score = float(max( reranked[ mapped["start"] : mapped["end"] ])) 
+                # Build response output shape
+                out.append({
+                    "id": n.id,
+                    "score": memory[n.id],      # Vector search memory score
+                    "reranked_score": r_score,  # Reranked score
+                    "text": n.text,
+                    "html_md": parse_into_markdown(n.text),
+                })
+            _sorted = sorted(out, key=lambda el: el["reranked_score"], reverse=True)
+            return _sorted
+            # return [n for n in sorted(out, key=lambda el: el["reranked_score"], reverse=True)] # OLD
+        else: # non re-ranking branch
+            return [
+                {
+                    "id": n.id,
+                    "score": memory[n.id],
+                    "text": n.text,
+                    "html_md" : parse_into_markdown(n.text),
+                    #"preview": f'{" ".join(n.text.split())[:50]}...' #<-- remove newlines / tabs
+                }
+                for n in sorted(note_orms, key=lambda note: memory[note.id], reverse=True)
+            ]
+
+
     def vector_search_note_chunks_batched(self, payload: IN_SimilaritySearchRequest):
-            # Returned vector search points
-            vector_points: list[dict] = self.qdrant_svc.similarity_search(payload) 
-            # Many vector retrieved points can share same sqlite_id (chunks) - deduplicate
-            # Find highest score for each matching sqlite_id 
-            memory: dict[int, float] = {} # Key = sqlite_id: int , value = score: float 
+        query = payload.text
+        # Returned vector search points
+        vector_points: list[dict] = self.qdrant_svc.similarity_search(payload)
+        # Many vector points can share the same SQLite note ID.
+        sqlite_ids = {int(vp["sqlite_id"]) for vp in vector_points}
+        note_orms: list[NoteORM] = self.sqlite_svc.find_notes_by_ids(ids=sqlite_ids)
+        if payload.rerank:
+            # Use each point's offsets to recover its passage from the original note.
+            text_by_id = {note.id: note.text for note in note_orms}
+            rerank_points = []
+            vp_texts = []
             for vp in vector_points:
-                sid, score = int(vp["sqlite_id"]), vp["score"]
-                if sid in memory:
-                    memory[sid] = max(memory[sid], score)
-                else:
-                    memory[sid] = score
-            sqlite_ids = memory.keys()
-            # Find actual note text from SQLite 
-            note_orms: list[NoteORM] = self.sqlite_svc.find_notes_by_ids(ids = sqlite_ids)
-            # Chunk note orm text here for reranker so text does not truncate in reranker anymore
+                note_text = text_by_id.get(int(vp["sqlite_id"]))
+                if note_text is None:
+                    continue
+                rerank_points.append(vp)
+                vp_texts.append(note_text[vp["char_start"]:vp["char_end"]])
+            # Rerank
+            reranked_scores = self.reranking_svc.rerank(query, vp_texts)
+            vector_points = rerank_points
+        # Find the highest scores for each matching SQLite note ID.
+        memory: dict[int, dict[str, float | None]] = {}
+        for idx, vp in enumerate(vector_points):
+            sid, score = int(vp["sqlite_id"]), vp["score"]
             if payload.rerank:
-                # Build lookup (for reranker batching)
-                out = []
-                temp = 0
-                lookup = {} # parent note idx => {"start", "end"}
-                chunked_all = []
-                query = payload.text
-                # Build lookup dict 
-                for idx, n in enumerate(note_orms):
-                    # Chunk
-                    chunked = list(self._chunk(n.text, window_size=payload.reranker_window_size, overlap=payload.reranker_overlap))
-                    chunked_all.extend(chunked)
-                    lookup[idx] = {"start":temp, "end":temp+len(chunked)}
-                    temp += len(chunked)
-                # Rerank using lookup slices - pass all note chunks
-                reranked = self.reranking_svc.rerank(query, chunked_all) # [float...]
-                # Use lookup dict to flatten r_scores using max
-                for idx, n in enumerate(note_orms):
-                    mapped: dict = lookup[idx]
-                    r_score = float(max( reranked[ mapped["start"] : mapped["end"] ])) 
-                    # Build response output shape
-                    out.append({
-                        "id": n.id,
-                        "score": memory[n.id],      # Vector search memory score
-                        "reranked_score": r_score,  # Reranked score
-                        "text": n.text,
-                        "html_md": parse_into_markdown(n.text),
-                    })
-                _sorted = sorted(out, key=lambda el: el["reranked_score"], reverse=True)
-                return _sorted
-                # return [n for n in sorted(out, key=lambda el: el["reranked_score"], reverse=True)] # OLD
-            else: # non re-ranking branch
-                return [
-                    {
-                        "id": n.id,
-                        "score": memory[n.id],
-                        "text": n.text,
-                        "html_md" : parse_into_markdown(n.text),
-                        #"preview": f'{" ".join(n.text.split())[:50]}...' #<-- remove newlines / tabs
+                r_score = float(reranked_scores[idx])
+            if sid in memory:
+                memory[sid] = {
+                    "max_vec_score": max(memory[sid]["max_vec_score"], score),
+                    "max_r_score": max(memory[sid]["max_r_score"], r_score) if payload.rerank else None,
                     }
-                    for n in sorted(note_orms, key=lambda note: memory[note.id], reverse=True)
-                ]
+            else:
+                memory[sid] = {
+                    "max_vec_score": score,
+                    "max_r_score": r_score if payload.rerank else None
+                }
+        # Build output 
+        sort_key = "max_r_score" if payload.rerank else "max_vec_score"
+        out = []
+        for n in sorted(note_orms, key=lambda note: memory[note.id][sort_key], reverse=True):
+            data = {
+                "id": n.id,
+                "score": memory[n.id]["max_vec_score"],
+                "text": n.text,
+                "html_md" : parse_into_markdown(n.text),                
+            }
+            if payload.rerank:
+                data = {**data, "reranked_score": memory[n.id]["max_r_score"]}
+            out.append(data)
+        return out
+    
+
 
     def _chunk(self, text: str, window_size: int, overlap: int):
         if not 0 <= overlap < window_size:
@@ -307,3 +368,11 @@ class StorageService:
             yield text[start : end]
             if last: break
             text = text[end - overlap:] # Remove past non-overlap
+
+    def remove_pending_notes(self) -> None:
+        with SessionLocal() as session:
+            pending_note_ids = session.scalars(
+                select(NoteORM.id).where(NoteORM.status == "pending")
+            ).all()
+        for note_id in pending_note_ids:
+            self.del_note(note_id)

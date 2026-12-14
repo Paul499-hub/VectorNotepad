@@ -46,10 +46,10 @@ class SQLiteService():
         finally:
             session.close()
     
-    def create_note(self, text:str) -> NoteORM:
+    def create_note(self, text:str, status: str = "ready") -> NoteORM:
         session = SessionLocal()
         try:
-            note = NoteORM(text=text)
+            note = NoteORM(text=text, status=status)
             session.add(note)
             session.commit()
             session.refresh(note)
@@ -209,3 +209,10 @@ class SQLiteService():
                 } 
                 for row in rows
             ]
+
+    def mark_note_ready(self, note_id: int) -> None:
+        with SessionLocal.begin() as session:
+            note = session.get(NoteORM, note_id)
+            if note is None:
+                raise ValueError(f"Note with id {note_id} not found")
+            note.status = "ready"

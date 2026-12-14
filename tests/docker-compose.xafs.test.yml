@@ -1,0 +1,12 @@
+services:
+  backend:
+    environment:
+      SQLITE_DB_PATH: "${VENOTE_XAFS_TEST_DATABASE:?use run_test.ps1}"
+      XAFS_NOTEBOOK: "${VENOTE_XAFS_NOTEBOOK:?use run_test.ps1}"
+      EMBEDDING_MODEL: "${VENOTE_XAFS_EMBEDDER:?use run_test.ps1}"
+      QDRANT_VECTOR_LENGTH: "${VENOTE_XAFS_VECTOR_LENGTH:?use run_test.ps1}"
+      QDRANT_COLLECTION_NAME: "${VENOTE_XAFS_COLLECTION:?use run_test.ps1}"
+
+volumes:
+  qdrant_data:
+    name: "${VENOTE_XAFS_TEST_QDRANT_VOLUME:?use run_test.ps1}"

@@ -11,8 +11,8 @@ import uvicorn
 import logging
 import os
 # Modules
+from app.core.services import qdrant_svc, storage_svc
 from app.core.config import ROOT_DIR, APP_DIR
-from app.core.services import qdrant_svc
 from app.db import db
 # Routers
 from app.routers.embedding import router as embedding_router
@@ -37,6 +37,8 @@ async def lifespan(app: FastAPI):
     if not app.state.locked:
         db.Base.metadata.create_all(bind=db.engine)  # Create tables in SQLite
         db.create_notes_fts() # notes.text full text search index 
+        db.ensure_note_status_column()
+        storage_svc.remove_pending_notes() # Remove partial/failed notes
     logger.warning(f"ROOT_DIR --- {ROOT_DIR}")
     logger.warning(f"APP_DIR --- {APP_DIR}")
     yield
@@ -77,10 +79,12 @@ def unlock(payload: UnlockRequest, request: Request):
             raise HTTPException(status_code=409, detail="Notebook already unlocked")
         try:
             db.unlock_database(db.db_path, payload.password)
-            db.Base.metadata.create_all(bind=db.engine)
-            db.create_notes_fts()
         except (ValueError, DatabaseError):
             raise HTTPException(status_code=400, detail="Could not unlock notebook") from None
+        db.Base.metadata.create_all(bind=db.engine)
+        db.ensure_note_status_column()
+        db.create_notes_fts()
+        storage_svc.remove_pending_notes() # Remove pending/failed notes
         request.app.state.locked = False
     return {"locked": False}
 

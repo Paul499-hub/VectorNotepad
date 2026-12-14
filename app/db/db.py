@@ -94,4 +94,18 @@ def unlock_database(path: Path, password: str) -> None:
     engine = encrypted_engine
     SessionLocal.configure(bind=engine)
 
+
+def ensure_note_status_column() -> None:
+    """One time use migration function for pending/ready note status column"""
+    with engine.begin() as connection:
+        columns = connection.exec_driver_sql(
+            "PRAGMA table_info(notes)"
+        ).mappings().all()
+
+        if not any(column["name"] == "status" for column in columns):
+            connection.exec_driver_sql(
+                "ALTER TABLE notes "
+                "ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'"
+            )
+
 Base = declarative_base()

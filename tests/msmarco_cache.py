@@ -38,7 +38,7 @@ def read_cache(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def write_cache(path: Path, data: dict) -> None:
+def write_cache(path: Path, data: dict, *, indent: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent, delete=False
@@ -46,7 +46,7 @@ def write_cache(path: Path, data: dict) -> None:
         temp_path = Path(file.name)
     try:
         with temp_path.open("w", encoding="utf-8") as file:
-            json.dump(data, file, ensure_ascii=False)
+            json.dump(data, file, ensure_ascii=False, indent=indent)
         temp_path.replace(path)
     finally:
         temp_path.unlink(missing_ok=True)
