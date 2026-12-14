@@ -25,3 +25,5 @@ class F_EmbedTextOut(BaseModel):
     vector: list[float]
     vector_size: int
     chunk_index: int | None = None
+    char_start: int | None = None
+    char_end: int | None = None

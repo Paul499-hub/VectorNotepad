@@ -8,6 +8,7 @@ class NoteORM(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="ready") # "ready" | "pending"
 
 class FileORM(Base):
     __tablename__ = "files"

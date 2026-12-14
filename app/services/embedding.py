@@ -54,7 +54,14 @@ class EmbeddingService:
     def embed_text_chunks(self, text:str, prefix: str = "") -> Iterator[F_EmbedTextOut]:
         """### Yield embedded token chunks with overlap, prefix and special tokens accounted for"""
         p_tokens = embedding_model.tokenizer(prefix, truncation=False, add_special_tokens=False)["input_ids"]
-        tokens = embedding_model.tokenizer(text, truncation=False, add_special_tokens=False)["input_ids"]
+        encoded = embedding_model.tokenizer(
+            text,
+            truncation=False,
+            add_special_tokens=False,
+            return_offsets_mapping=True,
+        )
+        tokens = encoded["input_ids"]
+        offsets = encoded["offset_mapping"]
         ttl = len(tokens) # Tokenized text length (full note)
         ptl = len(p_tokens) # Prefix token len
         # Validate chunk overlap
@@ -64,6 +71,7 @@ class EmbeddingService:
         # For loop through token in windows of chunk limit len, embed each one and yield
         if ttl + ptl > chunk_limit:
             chunk_count = 0
+            step = chunk_limit - chunk_overlap - ptl 
             while True:
                 chunk_count += 1
                 # Define window limits
@@ -73,6 +81,9 @@ class EmbeddingService:
                 if end >= len(tokens):
                     end = len(tokens)
                     last = True
+                # Record original char idx
+                char_start = offsets[start][0]
+                char_end = offsets[end - 1][1]
                 # Slice
                 window = tokens[start:end] 
                 # Embed
@@ -83,9 +94,12 @@ class EmbeddingService:
                     "status": "ok",
                     "vector": vector.tolist(), # NumPy array -> list
                     "vector_size": len(vector),
-                    "chunk_index": chunk_count
+                    "chunk_index": chunk_count,
+                    "char_start": char_start,
+                    "char_end": char_end,
                 })
-                del tokens[0:chunk_limit - chunk_overlap - ptl]
+                del tokens[0:step]
+                del offsets[:step]
                 if last: break
         else:
             vector = embedding_model.encode(prefix + text)
@@ -93,5 +107,7 @@ class EmbeddingService:
                 "status": "ok",
                 "vector": vector.tolist(), # NumPy array -> list
                 "vector_size": len(vector),
+                "char_start": 0,
+                "char_end": len(text)
             })
 

@@ -45,3 +45,44 @@ The cache uses source paths, sizes, and modification times to detect dataset
 changes without rereading the full collection. Use `DATASET_CACHE_VERSION` or
 `INDEX_CACHE_VERSION` in `msmarco_cache.py` to invalidate old entries when
 changing parsing or indexing logic.
+
+## xAFS index cache
+
+```powershell
+.\run_test.ps1 test_xafs -XafsNotebook dp_003
+.\run_test.ps1 test_xafs -XafsNotebook dp_003 -Embedder 'BAAI/bge-base-en-v1.5'
+.\run_test.ps1 test_xafs -XafsNotebook dp_003 -AllEmbedders
+.\run_test.ps1 test_xafs -XafsPooled
+.\run_test.ps1 test_xafs -XafsStatus
+```
+
+The first command uses the embedder in `.env.cpu` or `.env` for `-Mode gpu`.
+To cache a new model, set its `EMBEDDING_MODEL` and `QDRANT_VECTOR_LENGTH` there
+and run the first command. Existing indexes remain available when you switch.
+`-Embedder` selects a cached model by name. `-AllEmbedders` runs every embedding
+configuration cached for that mode in sequence, building missing indexes for
+the selected notebook. Omit `-XafsNotebook` to run all downloaded notebooks.
+
+`-XafsPooled` runs the same queries against one library containing all downloaded
+notebooks. The pool has its own persistent index per embedder. The first run
+builds the pooled index, and later runs append newly downloaded documents. Use
+`-ResetData` with `-XafsPooled` to rebuild the selected pooled index. The test
+reports queries, distinct answer documents, SQLite notes, and Qdrant chunks.
+Each source document is one SQLite note and can produce multiple Qdrant chunks.
+
+Each benchmark command saves one `tests/log/xafs_<mode>_<timestamp>.json` file.
+It includes index counts, model settings, per-query scores, and summary metrics.
+`-AllEmbedders` adds each completed embedder run to the same file.
+
+`-XafsStatus` shows indexed notes, available documents, and vector chunks per
+embedder and notebook, including the pooled index. It reads cache checkpoints
+and checks for the SQLite files and Qdrant volumes without starting the test
+stack. It compares document paths, so the benchmark still validates document
+contents when it reuses an index. Add `-Mode gpu` to inspect the GPU cache.
+
+Each notebook and embedding configuration has its own SQLite database and
+Qdrant volume. Add a `dp_*` folder or new files under a notebook's `data/` and
+rerun the desired command. Existing files are reused and new files are indexed.
+Use `-ResetData` when editing or removing existing files or changing the chunk
+settings. It rebuilds every notebook and embedder selected by that command
+and keeps the downloaded models.
