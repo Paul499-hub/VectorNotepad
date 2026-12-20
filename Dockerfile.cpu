@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.11-slim AS base
 
 WORKDIR /app
 
@@ -10,3 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 CMD ["python", "-m", "app.main"]
+
+FROM base AS test
+COPY tests/requirements.txt ./tests/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -r tests/requirements.txt
+
+FROM base AS production
