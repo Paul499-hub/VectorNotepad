@@ -1,4 +1,4 @@
-FROM nvidia/cuda:12.2.0-runtime-ubuntu22.04
+FROM nvidia/cuda:12.2.0-runtime-ubuntu22.04 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -23,3 +23,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 
 CMD ["python3", "app/main.py"]
+
+FROM base AS test
+
+COPY tests/requirements.txt ./tests/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -r tests/requirements.txt
+
+FROM base AS production

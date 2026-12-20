@@ -7,10 +7,12 @@ from app.services.qdrant import QdrantService
 from app.services.ai import AIService
 from app.core.config import settings
 
-sqlite_svc = SQLiteService()
+rrf_svc = ReciprocalRankingService()
 embedding_svc = EmbeddingService()
 reranking_svc = RerankingService()
+sqlite_svc = SQLiteService()
 ai_svc = AIService()
+
 qdrant_svc = QdrantService(
     embedding_svc=embedding_svc,
     host=settings.qdrant_host,
@@ -23,4 +25,4 @@ storage_svc = StorageService(
     reranking_svc=reranking_svc,
     ai_svc=ai_svc
 )
-rrf_svc = ReciprocalRankingService(sqlite_svc=sqlite_svc, storage_svc=storage_svc)
+

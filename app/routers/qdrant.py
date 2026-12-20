@@ -46,17 +46,3 @@ def r_delete_collection(collection_name: str):
     deleted = qdrant_svc.client.delete_collection(collection_name=collection_name)
     return {"collection": collection_name, "deleted": deleted}
 
-
-    
-# Un-used
-if False:
-    pass
-    # @router.post("/create_collections", status_code=200)
-    # def r_qdrant_create_collections():
-    #     try:
-    #         qdrant_svc.create_collections(["notes_test"])
-    #         return {"status": "ok", "collections": qdrant_svc.get_collection_info()}
-    #     except ValueError as e:
-    #         raise HTTPException(status_code=400, detail=str(e))
-    #     except Exception as e:
-    #         raise HTTPException(status_code=500, detail=str(e))

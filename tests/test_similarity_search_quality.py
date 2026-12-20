@@ -111,6 +111,7 @@ class SearchQualityChecks:
                 f"Overall ({overall['query_count']} answerable queries) | MRR: {overall['mrr']:.3f}{latency}"
             )
         print(f"Saved results to {csv_path.parent}", flush=True)
+        return csv_path.parent
 
     def score_queries(self, dataset, candidates, queries):
         note_labels = {}
@@ -159,7 +160,7 @@ class SimilaritySearchQualityTest(SearchQualityChecks, unittest.TestCase):
 
     def search(self, query):
         return reusable.request(
-            "POST", "/storage/similarity_search_chunks",
+            "POST", "/storage/similarity_search_chunks_batched",
             {"text": query, "point_limit": POINT_LIMIT, "rerank": False},
         )
 

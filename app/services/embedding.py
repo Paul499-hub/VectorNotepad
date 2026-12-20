@@ -20,8 +20,8 @@ class EmbeddingService:
         self._validate_chunk_overlap(self.chunk_overlap, self.chunk_limit, len(prefix_tokens))
 
 
-    def embed_text(self, text:str) -> F_EmbedTextOut:
-        vector = embedding_model.encode(text)
+    def embed_text(self, text:str, prompt_name: str | None = None) -> F_EmbedTextOut:
+        vector = embedding_model.encode(text, prompt_name=prompt_name)
         return F_EmbedTextOut.model_validate({
             "status": "ok",
             "vector": vector.tolist(), # NumPy array -> list
@@ -93,7 +93,7 @@ class EmbeddingService:
                 yield F_EmbedTextOut.model_validate({
                     "status": "ok",
                     "vector": vector.tolist(), # NumPy array -> list
-                    "vector_size": len(vector),
+                    "vector_size": len(vector), 
                     "chunk_index": chunk_count,
                     "char_start": char_start,
                     "char_end": char_end,

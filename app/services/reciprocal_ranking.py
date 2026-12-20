@@ -3,9 +3,6 @@ from app.services.sqlite import SQLiteService
 from app.services.storage import StorageService
 
 class ReciprocalRankingService():
-    def __init__(self, sqlite_svc: SQLiteService, storage_svc: StorageService) -> None:
-        self.sqlite_svc = sqlite_svc
-        self.storage_svc = storage_svc
 
     def RRF_merge_results(self, bm25_resp: list[dict], vec_resp: list[dict]):
         """
@@ -75,7 +72,6 @@ class ReciprocalRankingService():
         else:
             r_rank = 0
         return r_rank, sqlite_id
-
 
     def fuse_rank(
                 self, 

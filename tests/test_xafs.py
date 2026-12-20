@@ -10,6 +10,7 @@ import os
 import re
 # Modules
 from tests.msmarco_cache import cache_key, read_cache, write_cache
+from tests.xafs_report import write_report
 from tests import reusable
 
 
@@ -21,6 +22,7 @@ from tests import reusable
 # .\run_test.ps1 test_xafs -XafsNotebook dp_003 -Embedder 'BAAI/bge-base-en-v1.5'
 # .\run_test.ps1 test_xafs -XafsNotebook dp_003 -AllEmbedders
 # .\run_test.ps1 test_xafs -Rerank
+# .\run_test.ps1 test_xafs -Mode gpu -XafsPooled -AllEmbedders -Rerank -PointLimit 30
 # Add -ResetData to rebuild the selected notebook and embedder indexes from scratch.
 
 # ====== DOWN
@@ -68,6 +70,8 @@ def save_results(run):
     results["runs"].append(run)
     write_cache(path, results, indent=2)
     print(f"Saved xAFS metrics to {path}", flush=True)
+    report = write_report(path)
+    print(f"Open tests/log/{report.name}", flush=True)
 
 
 class XAFSTest(unittest.TestCase):
@@ -156,6 +160,8 @@ class XAFSTest(unittest.TestCase):
         if notebook_name is None:
             self.skipTest("Use run_test.ps1 test_xafs to run against the dedicated xAFS notebook.")
         self.assertRegex(notebook_name, r"\A(?:dp_[0-9]{3}|pooled)\Z")
+        point_limit = int(os.getenv("XAFS_POINT_LIMIT", "150"))
+        self.assertTrue(0 < point_limit < 99999, "XAFS_POINT_LIMIT must be between 1 and 99998.")
         model = os.environ["EMBEDDING_MODEL"]
         vector_size = int(os.environ["QDRANT_VECTOR_LENGTH"])
         collection_name = os.getenv("QDRANT_COLLECTION_NAME", "notes")
@@ -213,7 +219,7 @@ class XAFSTest(unittest.TestCase):
         # Load and rank questions
         include_reranking = os.getenv("XAFS_RERANK", "false") == "true"
         reranker_model = os.getenv("RERANKER_MODEL", "unset")
-        print(f"Embedding model: {model} | Vector dimensions: {vector_size}")
+        print(f"Embedding model: {model} | Vector dimensions: {vector_size} | Point limit: {point_limit}")
         print(f"Embedding chunks: {chunk_config['chunk_limit']} tokens | Overlap: {chunk_config['chunk_overlap']} tokens")
         print(f"Reranking cases: {'included' if include_reranking else 'off'} | Configured reranker: {reranker_model}")
         methods = ["Vector", "BM25", "Hybrid"]
@@ -227,7 +233,7 @@ class XAFSTest(unittest.TestCase):
             vector_results = reusable.request(
                 "POST",
                 "/storage/similarity_search_chunks_batched",
-                {"text": question["prompt"], "point_limit": 150, "rerank": False},
+                {"text": question["prompt"], "point_limit": point_limit, "rerank": False},
             )
             bm25_results = reusable.request(
                 "POST",
@@ -244,7 +250,7 @@ class XAFSTest(unittest.TestCase):
                 reranked_vector_results = reusable.request(
                     "POST",
                     "/storage/similarity_search_chunks_batched",
-                    {"text": question["prompt"], "point_limit": 150, "rerank": True},
+                    {"text": question["prompt"], "point_limit": point_limit, "rerank": True},
                     timeout=600,
                 )
                 results_by_method["Vector + Rerank"] = reranked_vector_results
@@ -305,6 +311,7 @@ class XAFSTest(unittest.TestCase):
             "notebook": notebook_name,
             **profile,
             **chunk_config,
+            "point_limit": point_limit,
             "reranking_enabled": include_reranking,
             "reranker_model": reranker_model,
             "query_count": len(questions),

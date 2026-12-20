@@ -19,7 +19,7 @@ class CpuStackSearchTest(unittest.TestCase):
         
         results = reusable.request(
                 "POST",
-                "/storage/similarity_search_chunks",
+                "/storage/similarity_search_chunks_batched",
                 {
                     "text": "How can I prevent a duplicate charge after a payment timeout?",
                     "point_limit": 10,

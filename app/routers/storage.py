@@ -7,17 +7,6 @@ from app.schemas.file import FileCreate
 
 router = APIRouter(prefix='/storage', tags=["Storage"])
 
-@router.post("/save_note", status_code=200)
-def r_save_note(
-                payload: NoteCreate
-            ):
-    try:
-        return storage_svc.save_note(text=payload.text)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
 @router.post("/save_note_chunks", status_code=200)
 def r_save_note(
                 payload: NoteCreate
@@ -55,15 +44,6 @@ def r_recreate_from_sqlite():
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    
-@router.patch("/update_note", status_code=200)
-def r_update_note(
-                payload: IN_UpdateRequest
-            ):
-    try:
-        return storage_svc.update_note(note_id=payload.id, text=payload.text)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
 
 @router.patch("/update_note_chunks", status_code=200)
 def r_update_note(
@@ -74,24 +54,11 @@ def r_update_note(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-@router.post("/similarity_search", status_code=200)
-def r_vector_search(payload: IN_SimilaritySearchRequest):
-    try:
-        return storage_svc.vector_search_note(payload)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-@router.post("/similarity_search_chunks", status_code=200)
-def r_vector_search(payload: IN_SimilaritySearchRequest):
-    try:
-        return storage_svc.vector_search_note_chunks(payload)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
 @router.post("/similarity_search_chunks_batched", status_code=200)
 def r_vector_search(payload: IN_SimilaritySearchRequest):
     try:
-        return storage_svc.vector_search_note_chunks_batched(payload)
+        # return storage_svc.vector_search_note_chunks_batched(payload)
+        return storage_svc.semantic_search(payload)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -115,3 +82,40 @@ async def r_store_file(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+
+# ------- LEGACY / DEPRECATED
+if False:
+
+    @router.post("/save_note", status_code=200)
+    def r_save_note(
+                    payload: NoteCreate
+                ):
+        try:
+            return storage_svc.save_note(text=payload.text)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @router.patch("/update_note", status_code=200)
+    def r_update_note(
+                    payload: IN_UpdateRequest
+                ):
+        try:
+            return storage_svc.update_note(note_id=payload.id, text=payload.text)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    @router.post("/similarity_search", status_code=200)
+    def r_vector_search(payload: IN_SimilaritySearchRequest):
+        try:
+            return storage_svc.vector_search_note(payload)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    @router.post("/similarity_search_chunks", status_code=200)
+    def r_vector_search(payload: IN_SimilaritySearchRequest):
+        try:
+            return storage_svc.vector_search_note_chunks(payload)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))

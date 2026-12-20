@@ -1,35 +1,22 @@
 from qdrant_client.models import Distance, VectorParams, PointStruct, FilterSelector, Filter, FieldCondition, MatchValue, PointIdsList
+from qdrant_client.models import Datatype
 from qdrant_client import QdrantClient
 from collections.abc import Iterator
 import uuid
 # Modules
 from app.schemas.router import  IN_SimilaritySearchRequest
 from app.ai_models.model_registry import embedding_model
-from app.schemas.embedding import  F_EmbedTextOut
 from app.services.embedding import EmbeddingService
-from app.core.helpers import parse_into_markdown
-from app.services.sqlite import SQLiteService
+from app.schemas.embedding import  F_EmbedTextOut
 from app.core.config import settings
+
 
 
 class QdrantService:
     def __init__(self, host:str, port:int, embedding_svc: EmbeddingService, collection_name: str = "notes"):
         self.client = QdrantClient(host=host, port=port)
         self.default_collection_name = collection_name
-        self.test_collection_name = "test"
         self.embedding_svc = embedding_svc
-
-    def create_collections(self, args_collection_names:list) -> None:
-        # Get all collections in Qdrant currently
-        collections = self.client.get_collections().collections
-        c_names = [c.name for c in collections]
-        # Check if given collection names exist, if not create
-        for col in args_collection_names:
-            if col not in c_names:
-                self.client.create_collection(
-                    collection_name=col,
-                    vectors_config=VectorParams(size=4, distance=Distance.COSINE)
-                )
     
     def create_collection_default(self) -> None:
         # Get all collections in Qdrant currently
@@ -41,26 +28,12 @@ class QdrantService:
                 collection_name=self.default_collection_name,
                 vectors_config=VectorParams(
                     size=settings.qdrant_vector_length,
-                    distance=Distance.COSINE #COSINE DOT EUCLID MANHATTAN
+                    distance=Distance.COSINE, #COSINE DOT EUCLID MANHATTAN
+                    datatype=Datatype.FLOAT32
                 ),
                 metadata={"embedding_model": settings.embedding_model}
             )
         return {"message": "ok"}
-
-    # def create_collection_test(self) -> None:
-    #     # Get all collections in Qdrant currently
-    #     collections = self.client.get_collections().collections
-    #     c_names = [c.name for c in collections]
-    #     # Check if given collection name exist, if not create
-    #     if self.test_collection_name not in c_names:
-    #         self.client.create_collection(
-    #             collection_name=self.test_collection_name,
-    #             vectors_config=VectorParams(
-    #                 size=settings.qdrant_vector_length,
-    #                 distance=Distance.COSINE #COSINE DOT EUCLID MANHATTAN
-    #             )
-    #         )
-    #     return {"message": "ok"}
 
     def get_collection_info(self) -> list[dict]:
         collections = self.client.get_collections().collections
@@ -83,30 +56,6 @@ class QdrantService:
                 f"qdrant len: {settings.qdrant_vector_length}"
             )
 
-    def embed_text(self, text:str) -> F_EmbedTextOut:
-        # E5 models were trained with "passage/query" prefixes
-        text_to_embed = self.embedding_svc.passage_prefix + text
-        emb_resp:F_EmbedTextOut = self.embedding_svc.embed_text(text=text_to_embed)
-        self.validate_emb_response_len(emb_resp)
-        return emb_resp, text_to_embed
-
-    def store_vector(self, text:str, note_id:int) -> dict:
-        emb, text_to_embed = self.embed_text(text)
-        vector = emb.vector
-        point_id = uuid.uuid4()
-        # Insert vector
-        self.client.upsert(
-            collection_name = self.default_collection_name,
-            points = [
-                PointStruct(
-                    id = point_id,
-                    vector = vector,
-                    payload={"sqlite_note_id":note_id}
-                )
-            ]
-        )
-        return {"point_id": point_id, "text_to_embed": text_to_embed}
-
     def similarity_search(self, payload: IN_SimilaritySearchRequest):
         """
         Gets up to (payload.args_limit) notes by embedding a `payload.text` into a vector using `settings.embedding_model`
@@ -121,10 +70,16 @@ class QdrantService:
         """
         # E5 models were trained with "passage/query" prefixes
         text_to_embed = payload.text
+        prompt_name = None
         if settings.embedding_model == "intfloat/e5-large-v2":
             text_to_embed = f"query: {text_to_embed}"
+        elif settings.embedding_model == "Alibaba-NLP/gte-Qwen2-1.5B-instruct":
+            prompt_name = "query"
         self.validate_collection_dim()
-        emb_resp: F_EmbedTextOut = self.embedding_svc.embed_text(text=text_to_embed)
+        emb_resp: F_EmbedTextOut = self.embedding_svc.embed_text(
+            text=text_to_embed,
+            prompt_name=prompt_name
+            )
         self.validate_emb_response_len(emb_resp)
         vector = emb_resp.vector
         search_result = self.client.query_points(
@@ -164,13 +119,6 @@ class QdrantService:
             wait=True,
         )
         return {"sqlite_note_id": note_id, "message": "ok"}
-
-    def delete_vector_old(self, note_id:int) -> dict:
-        self.client.delete(
-            collection_name = self.default_collection_name,
-            points_selector = PointIdsList(points=[note_id]),
-        )
-        return {"deleted_point_id": note_id}
 
     def clear_points(self):
         self.client.delete(
@@ -252,4 +200,47 @@ class QdrantService:
                 f"but the active model is '{settings.embedding_model}'. "
                 "Recreate the collection and rebuild the index from SQLite."
             )
-        
+
+    # ----- LEGACY / DEPRECATED
+    def _old_create_collections(self, args_collection_names:list) -> None:
+        # Get all collections in Qdrant currently
+        collections = self.client.get_collections().collections
+        c_names = [c.name for c in collections]
+        # Check if given collection names exist, if not create
+        for col in args_collection_names:
+            if col not in c_names:
+                self.client.create_collection(
+                    collection_name=col,
+                    vectors_config=VectorParams(size=4, distance=Distance.COSINE)
+                )
+
+    def _old_store_vector(self, text:str, note_id:int) -> dict:
+        emb, text_to_embed = self.embed_text(text)
+        vector = emb.vector
+        point_id = uuid.uuid4()
+        # Insert vector
+        self.client.upsert(
+            collection_name = self.default_collection_name,
+            points = [
+                PointStruct(
+                    id = point_id,
+                    vector = vector,
+                    payload={"sqlite_note_id":note_id}
+                )
+            ]
+        )
+        return {"point_id": point_id, "text_to_embed": text_to_embed}
+
+    def _old_delete_vector(self, note_id:int) -> dict:
+        self.client.delete(
+            collection_name = self.default_collection_name,
+            points_selector = PointIdsList(points=[note_id]),
+        )
+        return {"deleted_point_id": note_id}
+
+    def _old_embed_text(self, text:str) -> F_EmbedTextOut:
+        # E5 models were trained with "passage/query" prefixes
+        text_to_embed = self.embedding_svc.passage_prefix + text
+        emb_resp:F_EmbedTextOut = self.embedding_svc.embed_text(text=text_to_embed)
+        self.validate_emb_response_len(emb_resp)
+        return emb_resp, text_to_embed
