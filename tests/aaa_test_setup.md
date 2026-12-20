@@ -27,6 +27,34 @@ docker compose -f docker-compose.test.yml exec backend python -m unittest discov
 ### If embedder QDRANT_VECTOR_LENGTH=768 changed- run the script with -ResetData (Clears Qdrant)
 .\run_test.ps1 test_search_latency -Mode gpu -ResetData
 
+## BEIR on CPU or GPU
+
+Build the CPU test image once after changing test dependencies. It uses
+`.env.cpu.example` defaults, overridden by `.env.cpu` when present.
+
+```powershell
+docker compose -f docker-compose.cpu.test.yml build backend
+.\run_test.ps1 test_beir -Mode cpu -Dataset NanoNQ -PointLimit 20
+```
+
+For all three downloaded datasets and all registered models, run
+
+```powershell
+foreach ($dataset in 'NanoMSMARCO', 'NanoNQ', 'NanoFiQA2018') {
+    .\run_test.ps1 test_beir -Mode cpu -Dataset $dataset -AllEmbedders -PointLimit 20
+}
+```
+
+Use `-Mode gpu` for the GPU test image. Add `-Rerank` to include reranked results.
+BEIR uses the configured embedder by default. With `-AllEmbedders` or `-Embedder`,
+it reads xAFS profiles for that mode. If no CPU manifests exist, CPU BEIR can
+read model names, dimensions and collection names from GPU manifests. The CPU
+test stack still downloads its own model weights and builds separate indexes.
+
+Reports are saved in `tests/log/beir_<dataset>_<mode>_<timestamp>.{json,html}`.
+Rerunning reuses compatible indexes. Use `-ResetData` only to rebuild the
+selected dataset and model indexes for that mode.
+
 ## MS MARCO matrix
 
 Start the test Qdrant service separately, then run one sweep.

@@ -36,7 +36,7 @@ small,p{{color:#52667c}}small{{display:block}}.best{{background:#e8f7f2;font-wei
 </style>
 <body><strong>VENOTE / BEIR</strong>
 <h1>{escape(run['dataset'])} · Search quality</h1>
-<p>{len(run['gold'])} queries · {run['notes']:,} notes · {len(data['runs'])} completed GPU model runs<br>
+<p>{len(run['gold'])} queries · {run['notes']:,} notes · {len(data['runs'])} completed {escape(run['mode'].upper())} model runs<br>
 Point limit {run['limit']} · BM25 limit 50 · Chunks {config['chunk_limit']} tokens ·
 Overlap {config['chunk_overlap']} tokens · Reranker {escape(run['reranker'] or 'off')}</p>
 <p>All metrics use all judged queries. MRR uses the first relevant note in the returned list.

@@ -39,6 +39,7 @@ param(
     [string]$Dataset
 )
 
+$Mode = $Mode.ToLowerInvariant()
 $module = $TestName
 if ($module -notlike 'tests.*') {
     $module = "tests.$module"
@@ -60,7 +61,7 @@ $qdrantVolume = "${projectName}_qdrant_data"
 $isXafsTest = $module -eq 'tests.test_xafs'
 $isBeirTest = $module -eq 'tests.test_beir'
 if ($isBeirTest) {
-    if (!$Dataset -or $Mode -ne 'gpu') { throw 'Use test_beir -Mode gpu -Dataset NAME. Only the GPU test image installs BEIR.' }
+    if (!$Dataset) { throw 'Use test_beir -Dataset NAME with -Mode cpu or -Mode gpu.' }
     if ($XafsNotebook -or $XafsPooled -or $XafsStatus) { throw 'Remove xAFS flags for test_beir.' }
     if ($Embedder -and $AllEmbedders) { throw 'Choose either -Embedder or -AllEmbedders.' }
     $Dataset = $Dataset.ToLowerInvariant()
@@ -152,7 +153,7 @@ function Invoke-TestStack {
 
         $execArgs = @('-T')
         if ($isBeirTest) {
-            $execArgs += @('-e', "BEIR_DATASET=$Dataset", '-e', "BEIR_RUN=$stamp",
+            $execArgs += @('-e', "BEIR_MODE=$Mode", '-e', "BEIR_DATASET=$Dataset", '-e', "BEIR_RUN=$stamp",
                            '-e', "BEIR_LIMIT=$PointLimit", '-e', "BEIR_RERANK=$([int]$Rerank.IsPresent)")
         }
         if ($isXafsTest) {
@@ -229,8 +230,8 @@ function Read-XafsManifest($path) {
     Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
 }
 
-function Get-XafsManifestFiles {
-    Get-ChildItem -LiteralPath $cacheDir -Recurse -Filter "venote_${Mode}_xafs*_test.json" -File -ErrorAction SilentlyContinue
+function Get-XafsManifestFiles($ProfileMode = $Mode) {
+    Get-ChildItem -LiteralPath $cacheDir -Recurse -Filter "venote_${ProfileMode}_xafs*_test.json" -File -ErrorAction SilentlyContinue
 }
 
 function Get-DefaultXafsProfile {
@@ -386,7 +387,13 @@ foreach ($name in @('NOTEBOOK', 'TEST_DATABASE', 'TEST_QDRANT_VOLUME', 'EMBEDDER
 try {
     if (!$isXafsTest -and ($AllEmbedders -or $Embedder)) {
         # A model can have manifests for several notebooks and the pooled index.
-        $cached = foreach ($file in Get-XafsManifestFiles) {
+        $manifests = @(Get-XafsManifestFiles)
+        if ($isBeirTest -and $Mode -eq 'cpu' -and !$manifests.Count) {
+            # Reuse only model definitions. CPU indexes and results stay separate.
+            $manifests = @(Get-XafsManifestFiles -ProfileMode gpu)
+            if ($manifests.Count) { Write-Host 'No CPU xAFS manifests. Using GPU model profiles for BEIR on CPU.' }
+        }
+        $cached = foreach ($file in $manifests) {
             $profile = (Read-XafsManifest $file.FullName).profile
             if (!$profile) { continue }
             if (!$profile.embedding_model -or !$profile.collection_name -or $profile.vector_size -notmatch '^[1-9][0-9]*$') {

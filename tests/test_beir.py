@@ -1,6 +1,7 @@
 r"""Benchmark VeNote on a local BEIR test split or NanoBEIR Parquet dataset.
 
 From VN, run:
+    .\run_test.ps1 test_beir -Mode cpu -Dataset NanoMSMARCO
     .\run_test.ps1 test_beir -Mode gpu -Dataset NanoMSMARCO
     .\run_test.ps1 test_beir -Mode gpu -Dataset NanoMSMARCO -AllEmbedders -Rerank -PointLimit 150
 
@@ -103,7 +104,9 @@ class BeirTest(unittest.TestCase):
     def test_beir(self):
         name = os.getenv("BEIR_DATASET")
         if not name:
-            self.skipTest("Run with run_test.ps1 test_beir -Mode gpu -Dataset NAME")
+            self.skipTest("Run with run_test.ps1 test_beir -Dataset NAME")
+        mode = os.environ["BEIR_MODE"]
+        self.assertIn(mode, ("cpu", "gpu"))
         self.assertRegex(name, r"\A[a-z0-9][a-z0-9_-]*\Z")
         stamp = os.environ["BEIR_RUN"]
         self.assertRegex(stamp, r"\A[0-9]+T[0-9]+Z\Z")
@@ -114,7 +117,7 @@ class BeirTest(unittest.TestCase):
         size = int(os.environ["QDRANT_VECTOR_LENGTH"])
         collection = os.environ["QDRANT_COLLECTION_NAME"]
         key = sha256(f"{model}\n{size}\n{collection}".encode()).hexdigest()[:24]
-        db = f"data/venote_gpu_beir_{name}_{key}_test.db"
+        db = f"data/venote_{mode}_beir_{name}_{key}_test.db"
         self.assertEqual(os.environ["SQLITE_DB_PATH"], db)
         notes, queries, gold, empty = load_dataset(name)
         config = request("GET", "/embed/vector_chunk_config")
@@ -124,8 +127,7 @@ class BeirTest(unittest.TestCase):
             try:
                 results = search(queries[q], limit, rerank)
             except Exception as exc:
-                exc.add_note(f"BEIR {name}, query {q}, model {model}")
-                raise
+                raise RuntimeError(f"BEIR {name}, query {q}, model {model}") from exc
             for method, rows in results.items():
                 docs = [ids[row["id"]] for row in rows]
                 self.assertEqual(len(docs), len(set(docs)), f"Duplicate results for {q}")
@@ -134,7 +136,8 @@ class BeirTest(unittest.TestCase):
 
         summary = {method: evaluate(gold, results) for method, results in rankings.items()}
         print(json.dumps(summary, indent=2))
-        save_report(ROOT / "log" / f"beir_{name}_gpu_{stamp}.json", {
+        save_report(ROOT / "log" / f"beir_{name}_{mode}_{stamp}.json", {
+            "mode": mode,
             "dataset": name, "model": model, "limit": limit, "notes": len(notes),
             "reranker": os.environ["RERANKER_MODEL"] if rerank else None,
             "skipped_empty": empty, "chunk_config": config, "chunks": total_chunks,

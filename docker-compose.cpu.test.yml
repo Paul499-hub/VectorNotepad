@@ -5,8 +5,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.cpu
+      target: test
     env_file:
-      - .env.cpu
+      - .env.cpu.example
+      - path: .env.cpu
+        required: false
     environment:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
