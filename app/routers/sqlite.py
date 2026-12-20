@@ -109,3 +109,4 @@ def r_search_fts_bm25(
         return sqlite_svc.search_notes_bm25(query=payload.text, limit=payload.limit)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+

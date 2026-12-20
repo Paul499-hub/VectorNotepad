@@ -6,6 +6,7 @@ from statistics import median
 from time import perf_counter
 
 import tests.reusable as reusable
+from tests.latency_plot import write_latency_plot
 
 # -------- LAUNCH (CPU)
 # docker compose -f docker-compose.cpu.test.yml up -d   # <-- (only if test containers are not already running)
@@ -15,6 +16,7 @@ import tests.reusable as reusable
 # docker compose -f docker-compose.cpu.test.yml down
 
 # -------- LAUNCH (GPU)
+# .\run_test.ps1 test_search_latency -ResetData -Mode gpu
 # docker compose -f docker-compose.test.yml up -d --build
 # Wait for http://127.0.0.1:48727/ui/home to load.
 # docker compose -f docker-compose.test.yml exec backend python3 -m tests.test_search_latency -v
@@ -29,16 +31,13 @@ import tests.reusable as reusable
 # RERANKER_MODEL=BAAI/bge-reranker-v2-m3
 
 # --------------------- INFO
-# This test compares vector search latency + rerank enabled latency difference [1, 5, 10, 20, 50, 100] notes.
+# Compare vector search latency with and without reranking as the notebook grows.
 # Swap embedding / reranker model in .env (cpu or gpu)
 
 
 NOTE_COUNTS = (1, 5, 10, 20, 50, 100, 200, 500)
 REPEATS = 3
 POINT_LIMIT = 2_000
-# Match the character windows used by /storage/similarity_search_chunks.
-RERANK_WINDOW_SIZE = 512
-RERANK_OVERLAP = 64
 QUERY = "How can I avoid charging a customer twice after a payment timeout?"
 NOTE_TEXTS = (
     "Use an idempotency key to prevent charging a customer twice when a payment is retried.",
@@ -73,7 +72,7 @@ class SearchLatencyTest(unittest.TestCase):
             start = perf_counter()
             results = reusable.request(
                 "POST",
-                "/storage/similarity_search_chunks",
+                "/storage/similarity_search_chunks_batched",
                 {"text": QUERY, "point_limit": POINT_LIMIT, "rerank": rerank},
                 timeout=timeout,
             )
@@ -83,12 +82,10 @@ class SearchLatencyTest(unittest.TestCase):
             return elapsed_ms
 
         chunk_count = 0
-        input_chars = 0
         csv_rows = []
-        step = RERANK_WINDOW_SIZE - RERANK_OVERLAP
         print(f"\nEmbedding model: {embedding_model}\nReranker model: {reranker_model}", flush=True)
         print(
-            "\nNotes | Total chunks | Input chars | Rerank off median (ms) | Rerank on median (ms)",
+            "\nNotes | Indexed chunks | Rerank off median (ms) | Rerank on median (ms)",
             flush=True,
         )
         for count in NOTE_COUNTS:
@@ -96,14 +93,13 @@ class SearchLatencyTest(unittest.TestCase):
                 text = f"# Benchmark note {index + 1}\n\n{NOTE_TEXTS[index % len(NOTE_TEXTS)]}"
                 saved = reusable.create_test_note_chunks(self, text)
                 note_ids.add(saved["id"])
-                remaining_chars = max(0, len(saved["text"]) - RERANK_WINDOW_SIZE)
-                extra_chunks = (remaining_chars + step - 1) // step
-                note_chunk_count = 1 + extra_chunks
-                chunk_count += note_chunk_count
-                # Each extra window repeats the overlap, and every pair repeats the query.
-                input_chars += len(saved["text"]) + extra_chunks * RERANK_OVERLAP
-                input_chars += note_chunk_count * len(QUERY)
+                # Chunk indices start at 1. Single-fragment notes have no index.
+                chunk_count += saved["last_chunk_idx"] or 1
 
+            self.assertLessEqual(
+                chunk_count, POINT_LIMIT,
+                "Increase POINT_LIMIT to include all indexed chunks in this benchmark.",
+            )
             timed_search(False)
             first_reranked_ms = timed_search(True, timeout=600 if count == NOTE_COUNTS[0] else 120)
             if count == NOTE_COUNTS[0]:
@@ -119,12 +115,11 @@ class SearchLatencyTest(unittest.TestCase):
             csv_rows.append({
                 "notes": count,
                 "total_chunks": chunk_count,
-                "input_chars": input_chars,
                 "rerank_off_median_ms": round(off_median_ms, 1),
                 "rerank_on_median_ms": round(on_median_ms, 1),
             })
             print(
-                f"{count:>5} | {chunk_count:>12} | {input_chars:>11} | "
+                f"{count:>5} | {chunk_count:>14} | "
                 f"{off_median_ms:>22.1f} | {on_median_ms:>21.1f}",
                 flush=True,
             )
@@ -138,10 +133,13 @@ class SearchLatencyTest(unittest.TestCase):
             json.dump({
                 "embedding_model": embedding_model,
                 "reranker_model": reranker_model,
+                "point_limit": POINT_LIMIT,
             }, metadata_file, indent=2)
             metadata_file.write("\n")
         print(f"Saved results to {csv_path}", flush=True)
         print(f"Saved model names to {metadata_path}", flush=True)
+        plot = write_latency_plot(csv_path.parent)
+        print(f"Open tests/log/{plot.parent.name}/{plot.name}", flush=True)
 
 
 if __name__ == "__main__":

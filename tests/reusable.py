@@ -42,7 +42,8 @@ def request(method, path, payload=None, *, timeout=30) -> dict | list | int | No
     except HTTPError as error:
         with error:
             detail = error.read().decode("utf-8", errors="replace")
-        error.add_note(f"{method} {path}: {detail or 'Empty response body'}")
+        # The GPU test image runs Python 3.10, which lacks Exception.add_note().
+        error.msg = f"{error.msg} ({method} {path}): {detail or 'Empty response body'}"
         raise
 
 
@@ -57,19 +58,5 @@ def create_test_note_chunks(test_case, text: str, *, timeout=30) -> dict:
     ```
     """
     note = request("POST", "/storage/save_note_chunks", {"text": text}, timeout=timeout)
-    test_case.addCleanup(request, "DELETE", f"/storage/del/{note['id']}")
-    return note
-
-def create_test_note(test_case, text: str) -> dict:
-    """
-    ## Create a test note using test api's `/storage/save_note` \n
-    and register it's cleanup (delete call)
-    Example:\n
-    ```
-    # Inside the test method
-    saved = create_test_note(self, note_text)
-    ```
-    """
-    note = request("POST", "/storage/save_note", {"text": text})
     test_case.addCleanup(request, "DELETE", f"/storage/del/{note['id']}")
     return note

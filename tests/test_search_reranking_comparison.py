@@ -139,7 +139,7 @@ class SearchRerankingComparisonTest(unittest.TestCase):
     def search(self, query, *, rerank, note_labels, timeout=120):
         start = perf_counter()
         results = reusable.request(
-            "POST", "/storage/similarity_search_chunks",
+            "POST", "/storage/similarity_search_chunks_batched",
             {"text": query, "point_limit": POINT_LIMIT, "rerank": rerank},
             timeout=timeout,
         )

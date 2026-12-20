@@ -50,7 +50,7 @@ rerankButton.addEventListener("click", () => {
     rerankButton.setAttribute("aria-pressed", String(enabled))
     rerankButton.querySelector("span").textContent = enabled ? "ON" : "OFF"
 })
-const vs_point_limit = 150 // Initial vector search returned point limit. (Bigger is better for reranking)
+const vs_point_limit = 20 // Initial vector search returned point limit.
 // ~~~~~~~~~~ UI 
 
 function ui_read_search_bar_text(){

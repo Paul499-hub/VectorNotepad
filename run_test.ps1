@@ -24,11 +24,19 @@ param(
     # Select a cached model, or use the model configured in the test environment.
     [string]$Embedder,
 
-    # Run every cached embedding configuration for this mode.
+    # Run cached xAFS profiles for this mode. Vector quality requires -ResetData.
     [switch]$AllEmbedders,
 
-    # Enable the configured reranker during xAFS searches.
-    [switch]$Rerank
+    # Include the configured reranker in xAFS or BEIR comparisons.
+    [switch]$Rerank,
+
+    # Maximum vector hits per query before note deduplication.
+    [ValidateRange(1, 99998)]
+    [int]$PointLimit = 150,
+
+    # Local folder under tests/datasets/beir, e.g. NanoMSMARCO or fiqa.
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')]
+    [string]$Dataset
 )
 
 $module = $TestName
@@ -50,6 +58,24 @@ if ($Mode -eq 'gpu') {
 $composeArgs = @('-p', $projectName, '-f', $composeFile)
 $qdrantVolume = "${projectName}_qdrant_data"
 $isXafsTest = $module -eq 'tests.test_xafs'
+$isBeirTest = $module -eq 'tests.test_beir'
+if ($isBeirTest) {
+    if (!$Dataset -or $Mode -ne 'gpu') { throw 'Use test_beir -Mode gpu -Dataset NAME. Only the GPU test image installs BEIR.' }
+    if ($XafsNotebook -or $XafsPooled -or $XafsStatus) { throw 'Remove xAFS flags for test_beir.' }
+    if ($Embedder -and $AllEmbedders) { throw 'Choose either -Embedder or -AllEmbedders.' }
+    $Dataset = $Dataset.ToLowerInvariant()
+    $folder = Join-Path $PSScriptRoot "tests/datasets/beir/$Dataset"
+    $parts = if (Test-Path -LiteralPath "$folder/corpus.jsonl" -PathType Leaf) {
+        'corpus.jsonl', 'queries.jsonl', 'qrels/test.tsv'
+    } else {
+        "corpus/$Dataset-*.parquet", "queries/$Dataset-*.parquet", "qrels/$Dataset-*.parquet"
+    }
+    foreach ($part in $parts) {
+        if (!(Test-Path -Path "$folder/$part" -PathType Leaf)) { throw "Missing BEIR data: $folder/$part" }
+    }
+} elseif ($PSBoundParameters.ContainsKey('Dataset')) {
+    throw '-Dataset requires test_beir.'
+}
 
 function Invoke-TestStack {
     param([string[]]$composeArgs, [string]$sqliteFilename, [string]$qdrantVolume)
@@ -125,9 +151,14 @@ function Invoke-TestStack {
         }
 
         $execArgs = @('-T')
+        if ($isBeirTest) {
+            $execArgs += @('-e', "BEIR_DATASET=$Dataset", '-e', "BEIR_RUN=$stamp",
+                           '-e', "BEIR_LIMIT=$PointLimit", '-e', "BEIR_RERANK=$([int]$Rerank.IsPresent)")
+        }
         if ($isXafsTest) {
             $rerankValue = if ($Rerank) { 'true' } else { 'false' }
             $execArgs += @('-e', "XAFS_RERANK=$rerankValue", '-e', "XAFS_RESULTS_FILE=$xafsResultsFile")
+            $execArgs += @('-e', "XAFS_POINT_LIMIT=$PointLimit")
         }
         docker compose @composeArgs exec @execArgs backend python3 -m $module -v | Out-Host
         $exitCode = $LASTEXITCODE
@@ -148,12 +179,18 @@ function Invoke-TestStack {
     return $exitCode
 }
 
-if (!$isXafsTest) {
-    if ($XafsNotebook -or $XafsPooled -or $XafsStatus -or $Embedder -or $AllEmbedders) {
-        Write-Error 'The xAFS notebook and embedder options require test_xafs.'
+if (!$isXafsTest -and !$isBeirTest) {
+    if ($XafsNotebook -or $XafsPooled -or $XafsStatus -or $Embedder -or $PSBoundParameters.ContainsKey('PointLimit')) {
+        Write-Error 'Notebook options require test_xafs. Use -Embedder and -PointLimit with test_xafs or test_beir.'
         exit 1
     }
-    exit (Invoke-TestStack $composeArgs $sqliteFilename $qdrantVolume)
+    if (!$AllEmbedders) {
+        exit (Invoke-TestStack $composeArgs $sqliteFilename $qdrantVolume)
+    }
+    if ($module -ne 'tests.test_vector_search_quality' -or !$ResetData) {
+        Write-Error 'Use -AllEmbedders with test_xafs, test_beir or test_vector_search_quality -ResetData.'
+        exit 1
+    }
 }
 
 function Get-XafsProfileKey($profile) {
@@ -347,6 +384,52 @@ foreach ($name in @('NOTEBOOK', 'TEST_DATABASE', 'TEST_QDRANT_VOLUME', 'EMBEDDER
 }
 
 try {
+    if (!$isXafsTest -and ($AllEmbedders -or $Embedder)) {
+        # A model can have manifests for several notebooks and the pooled index.
+        $cached = foreach ($file in Get-XafsManifestFiles) {
+            $profile = (Read-XafsManifest $file.FullName).profile
+            if (!$profile) { continue }
+            if (!$profile.embedding_model -or !$profile.collection_name -or $profile.vector_size -notmatch '^[1-9][0-9]*$') {
+                throw "Invalid profile in $($file.FullName)"
+            }
+            if ($AllEmbedders -or $profile.embedding_model -ceq $Embedder) { $profile }
+        }
+        $profiles = @($cached | Sort-Object embedding_model, vector_size -Unique -CaseSensitive)
+        if ($Embedder) {
+            $configured = Get-DefaultXafsProfile
+            if ($configured.embedding_model -ceq $Embedder) { $profiles = @($configured) }
+            if ($profiles.Count -gt 1) { throw 'Ambiguous model profile. Set it in the test environment and omit -Embedder.' }
+        }
+        if (!$profiles.Count) { throw "No matching cached $Mode xAFS profiles found." }
+    } elseif ($isBeirTest) {
+        $profiles = @(Get-DefaultXafsProfile)
+    }
+
+    if (!$isXafsTest) {
+        $stamp = [DateTime]::UtcNow.ToString("yyyyMMdd'T'HHmmssfffffff'Z'")
+        $suiteExitCode = 0
+        foreach ($profile in $profiles) {
+            if ($isBeirTest) {
+                # Only the model comes from xAFS. Each BEIR dataset/model owns its storage.
+                $scope = "beir_$Dataset"
+                $suffix = "${scope}_$(Get-XafsProfileKey $profile)"
+                $store = @{
+                    Database = "venote_${Mode}_${suffix}_test.db"
+                    Volume = "${projectName}_${suffix}_qdrant_data"
+                }
+            } else {
+                $scope = 'quality'
+                $store = @{ Database = $sqliteFilename; Volume = $qdrantVolume }
+            }
+            Write-Host "$scope | $($profile.embedding_model) | $($profile.vector_size) dimensions"
+            Set-XafsEnvironment $scope $store $profile
+            if ((Invoke-TestStack $xafsComposeArgs $store.Database $store.Volume) -ne 0) {
+                $suiteExitCode = 1
+            }
+        }
+        exit $suiteExitCode
+    }
+
     if ($Embedder -and $AllEmbedders) { throw 'Choose either -Embedder or -AllEmbedders.' }
     if ($XafsPooled -and $XafsNotebook) { throw 'Choose either -XafsPooled or -XafsNotebook.' }
     if ($XafsStatus -and $ResetData) { throw 'Choose either -XafsStatus or -ResetData.' }

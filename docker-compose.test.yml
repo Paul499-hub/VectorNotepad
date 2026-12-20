@@ -2,7 +2,9 @@ name: venote-gpu-test
 
 services:
   backend:
-    build: .
+    build:
+      context: .
+      target: test
     command: python3 -m app.main
     runtime: nvidia
     env_file:

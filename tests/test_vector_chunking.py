@@ -30,7 +30,7 @@ def set_chunk_limit(limit):
 
 
 def search(query):
-    return reusable.request("POST", "/storage/similarity_search_chunks", {
+    return reusable.request("POST", "/storage/similarity_search_chunks_batched", {
         "text": query,
         "point_limit": POINT_LIMIT,
         "rerank": False,

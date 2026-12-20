@@ -2,7 +2,6 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class NoteCreate(BaseModel):
     text: str
-    title: str | None = None
     use_vector_variants: bool = False
 
 class Note(BaseModel):

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VeNote · xAFS search quality</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 20px;max-width:1220px;color:#192f45;background:#f2f5f8;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{color:#0a7068;font-size:13px;font-weight:750;letter-spacing:2px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,32px);letter-spacing:-.7px;margin:6px 0}
+h2{font-size:20px;letter-spacing:-.35px}
+p,small,footer,summary{color:#53677b}p{margin:5px 0 12px}
+small{display:block;font-weight:400;font-size:12px}
+section{margin:18px 0;background:white;border:1px solid #dce4ec;border-radius:12px;padding:18px 22px}
+.scroll{overflow:auto}
+button,select{cursor:pointer;background:white;font:inherit;color:inherit;border:1px solid #cad6e1;border-radius:6px;padding:6px 10px}
+button:hover,select:hover{background:#eff7f7}
+button[aria-pressed=true]{color:white;background:#126f6a;border-color:#126f6a}
+#metrics{display:flex;flex-wrap:wrap;gap:4px;font-size:13px;font-weight:600}
+table{width:100%;border-collapse:collapse;min-width:800px;font-size:14px}
+th,td{text-align:right;padding:10px 8px;white-space:nowrap}
+th:first-child,td:first-child,.method{text-align:left}
+thead{font-size:13px;color:#53677b}
+thead button{border:0;padding:4px;background:none;font-weight:650}
+tbody tr{border-top:1px solid #e6ecf1}
+tbody tr:hover{background:#f6fafb}
+#chart td{width:14%}
+.track{display:block;height:8px;margin-top:5px;border-radius:4px;background:#edf1f5;overflow:hidden}
+.bar{display:block;height:100%;border-radius:4px}
+.best{background:#ecf8f5;color:#085e53;font-weight:700}
+.pos{color:#087565}.neg{color:#ae4119}.zero{color:#697a8c}
+.pos,.neg{font-weight:650}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+summary{cursor:pointer;font-size:14px}
+footer{overflow-wrap:anywhere;font-size:13px}
+#overview{margin-top:8px}#load{cursor:pointer;letter-spacing:0;border:1px solid #c1d3d9;border-radius:6px;padding:6px 12px;background:white}#load:focus-within{outline:2px solid teal}#file{width:1px;height:1px;opacity:0}#scope{max-width:100%;letter-spacing:0;font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:700px){body{padding:16px 10px}section{padding:14px}}
+@media print{body{padding:0;background:white;font-size:11px;print-color-adjust:exact}table{min-width:0;font-size:10px}thead,small{font-size:9px}th,td{padding:5px 2px}tr{break-inside:avoid}.scroll{overflow:visible}#metrics button[aria-pressed=false],#load{display:none}section{padding:8px}}
+</style>
+</head>
+<body>
+<header>VENOTE / xAFS<div class="row"><label id="load">Open results <input type="file" id="file" accept=".json"></label><select id="scope" aria-label="Benchmark configuration" hidden></select></div></header>
+<p id="error" role="alert" style="color:#ae4119"></p>
+<h1>Search quality comparison</h1>
+<div id="overview"></div>
+<section>
+<div class="row"><h2>Search methods by embedding model</h2><div id="metrics"></div></div>
+<p id="description"></p>
+<div class="scroll" id="chart"></div>
+</section>
+<section id="effect">
+<h2>What changed after reranking?</h2>
+<p id="deltaText"></p>
+<div class="scroll" id="changes"></div>
+</section>
+<section>
+<h2>All results</h2>
+<p id="counts"></p>
+<div class="scroll" id="ranking"></div>
+</section>
+<footer id="source"></footer>
+<script type="application/json" id="data">__XAFS_DATA__</script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const escapeText = text => String(text).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+const metrics = {recall_at_5:"Recall@5", hit_at_1:"Hit@1", hit_at_3:"Hit@3", mrr:"MRR"};
+const methods = {
+  "Vector":"#147f7a", "Vector + Rerank":"#275da6", "BM25":"#65758b",
+  "Hybrid":"#bd651b", "Hybrid + Rerank":"#8256ae"
+};
+const score = (value,key) => value == null ? "—" : key === "mrr" ? Number(value).toFixed(3) : (100*value).toFixed(1)+"%";
+const dot = method => '<span class="dot" style="background:'+methods[method]+'"></span>'+method;
+const table = (heads,rows) => '<table><thead><tr>'+heads.map(h=>'<th scope="col">'+h+'</th>').join("")+
+  '</tr></thead><tbody>'+rows.join("")+'</tbody></table>';
+let groups;
+let runs, entries, metric, sortKey, descending;
+
+function methodNames(run) {
+  return Object.keys(methods).filter(name=>run.reranking_enabled || !name.endsWith("Rerank"));
+}
+
+function showGroup(index) {
+  runs = groups[index].runs;
+  const r = runs[0];
+  const single = r.single_note_query_count;
+  const available = Object.keys(metrics).filter(k=>single || k==="recall_at_5");
+  entries = [];
+  for (const run of runs) {
+    for (const method of methodNames(run)) {
+      entries.push({...run.summary[method], name:run.embedding_model, method});
+    }
+  }
+  byId("overview").innerHTML = '<strong>'+escapeText(r.notebook === "pooled" ? "Pooled notebooks" : r.notebook)+
+    ' · '+escapeText(r.mode.toUpperCase())+' · '+runs.length+(runs.length===1?' completed model run':' completed model runs')+'</strong>'+
+    '<p>'+r.query_count+' questions · '+r.sqlite_note_count+' notes · Point limit '+r.point_limit+
+    ' · Chunk size '+r.chunk_limit+' tokens · Overlap '+r.chunk_overlap+' tokens · Reranker '+
+    (r.reranking_enabled ? escapeText(r.reranker_model) : "off")+'</p>';
+  byId("counts").textContent = 'Recall@5 uses all '+r.query_count+' questions. Hit@1, Hit@3 and MRR use only the '+
+    single+' questions with one relevant note. Click a heading to sort.';
+  byId("metrics").innerHTML = available.map(k=>'<button data-key="'+k+'">'+metrics[k]+'</button>').join("");
+  byId("metrics").querySelectorAll("button").forEach(button=>button.onclick=()=>showMetric(button.dataset.key));
+  showMetric("recall_at_5");
+}
+
+function showMetric(key) {
+  metric = sortKey = key;
+  descending = true;
+  byId("metrics").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.key===key));
+  const names = methodNames(runs[0]);
+  const best = Math.max(...entries.map(e=>e[key]));
+  const n = key==="recall_at_5" ? runs[0].query_count : runs[0].single_note_query_count;
+  byId("description").textContent = metrics[key]+' across '+n+' questions. Bars start at zero. Highlighted cells share the highest score. BM25 is the lexical baseline.';
+  const rows = runs.map(r=>{
+    const cells = names.map(method=>{
+      const value = r.summary[method][key];
+      return '<td class="'+(value===best?"best":"")+'">'+score(value,key)+
+        '<span class="track"><span class="bar" style="width:'+100*value+'%;background:'+methods[method]+'"></span></span></td>';
+    });
+    return '<tr><th scope="row">'+escapeText(r.embedding_model)+'<small>'+r.vector_size+' dimensions · '+
+      r.total_qdrant_chunks.toLocaleString("en-US")+' chunks</small></th>'+cells.join("")+'</tr>';
+  });
+  byId("chart").innerHTML = table(["Embedding model",...names.map(dot)],rows);
+  showEffects();
+  showRanking();
+}
+
+function showEffects() {
+  const rows = [];
+  for (const r of runs) {
+    for (const method of ["Vector","Hybrid"]) {
+      const after = r.summary[method+" + Rerank"];
+      if (!r.reranking_enabled || !after) continue;
+      const a = r.summary[method][metric], b = after[metric];
+      const change = b-a;
+      const delta = metric==="mrr" ? change.toFixed(3) : (change*100).toFixed(2)+" pp";
+      rows.push('<tr><th scope="row">'+escapeText(r.embedding_model)+'</th><td class="method">'+dot(method)+
+        '</td><td>'+score(a,metric)+'</td><td>'+score(b,metric)+'</td><td class="'+
+        (change>0?"pos":change<0?"neg":"zero")+'">'+(change>0?"+":"")+delta+'</td></tr>');
+    }
+  }
+  byId("effect").hidden = !rows.length;
+  byId("deltaText").textContent = metrics[metric]+(metric==="mrr"?" change in score.":" change in percentage points (pp).")+
+    ' Hybrid + Rerank combines reranked vector results with BM25.';
+  byId("changes").innerHTML = table(["Embedding model","Method","Before","After","Change"],rows);
+}
+
+function showRanking() {
+  const scores = runs[0].single_note_query_count ? metrics : {recall_at_5:metrics.recall_at_5};
+  const columns = {name:"Embedding model",method:"Method",...scores};
+  const heads = Object.entries(columns).map(([k,label])=>'<button data-key="'+k+'">'+label+
+    (sortKey===k ? (descending?" ↓":" ↑"):"")+'</button>');
+  const ordered = [...entries].sort((a,b)=>{
+    const diff = typeof a[sortKey]==="string" ? a[sortKey].localeCompare(b[sortKey]) : a[sortKey]-b[sortKey];
+    return (descending?-1:1)*diff || a.name.localeCompare(b.name);
+  });
+  const rows = ordered.map(e=>'<tr><th scope="row">'+escapeText(e.name)+'</th><td class="method">'+dot(e.method)+
+    '</td>'+Object.keys(scores).map(k=>'<td>'+score(e[k],k)+'</td>').join("")+'</tr>');
+  byId("ranking").innerHTML = table(heads,rows);
+  byId("ranking").querySelectorAll("button").forEach(button=>button.onclick=()=>{
+    const k=button.dataset.key;
+    descending = k===sortKey ? !descending : k in metrics;
+    sortKey=k;
+    showRanking();
+  });
+}
+
+function loadResults(data, filename) {
+  const split = new Map();
+  for (const r of data.runs) {
+    // SQLite IDs vary by model. Compare question IDs and gold file paths instead.
+    const cases = r.queries.map(q=>[q.id,[...q.expected_files].sort()]).sort();
+    const id = JSON.stringify([r.notebook,r.mode,r.point_limit,r.chunk_limit,r.chunk_overlap,
+      r.reranking_enabled,r.reranker_model,r.sqlite_note_count,r.single_note_query_count,cases]);
+    if (r.query_count!==cases.length || !cases.length || typeof r.embedding_model!=="string" ||
+        typeof r.mode!=="string" || ![r.query_count,r.single_note_query_count,r.sqlite_note_count,
+        r.point_limit,r.chunk_limit,r.chunk_overlap,r.vector_size,r.total_qdrant_chunks].every(Number.isInteger)) {
+      throw Error("Incomplete benchmark");
+    }
+    for (const method of methodNames(r)) {
+      for (const key of Object.keys(metrics)) {
+        if (!r.single_note_query_count && key!=="recall_at_5") continue;
+        const value = r.summary[method][key];
+        if (!Number.isFinite(value) || value<0 || value>1) throw Error("Invalid score");
+      }
+    }
+    if (!split.has(id)) split.set(id, {label:r.notebook+' · '+r.mode+' · limit '+r.point_limit+' · group '+(split.size+1), runs:[]});
+    split.get(id).runs.push(r);
+  }
+  if (!split.size) throw Error("Empty results");
+  groups = [...split.values()];
+  const scope = byId("scope");
+  scope.replaceChildren();
+  groups.forEach((g,i)=>scope.add(new Option(g.label,i)));
+  scope.hidden = groups.length<2;
+  scope.onchange = ()=>showGroup(scope.selectedIndex);
+  byId("source").textContent = "Results from "+filename+" · Refresh after each completed model, or open another xAFS JSON file.";
+  showGroup(0);
+}
+byId("file").onchange = async event=>{
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    loadResults(JSON.parse(await file.text()),file.name);
+    byId("error").textContent="";
+  } catch {
+    byId("error").textContent="Could not load this file. Select an xAFS benchmark JSON from tests/log.";
+  }
+  event.target.value="";
+};
+const embedded = byId("data").textContent;
+if (embedded.startsWith("{")) {
+  const initial = JSON.parse(embedded);
+  loadResults(initial.data,initial.filename);
+}
+</script>
+</body>
+</html>

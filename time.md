@@ -795,11 +795,6 @@ E5 Large	0.920	0.964 at 64/16
 
 E5 Large was the only model whose worst tested setting was below its maximum chunk limit.
 
-### CPU - `EMBEDDING VECTOR LENGTH INFLUENCE`
-Can smaller models i tested utilize bigger vector length setting ?
-No. 
-Models produce precisely the dim specified
-
 ### CPU - `RERANKER QUALITY`
 How good is reranker quality alone (query, all answers) fed into reranker and we 
 see how often it ranks the correct note to top1, top3. 
@@ -1339,6 +1334,10 @@ Which search configuration should a local notes app use when people remember the
 Data is stored as seperate dp_* , and per embedder model so we 
 dont need to re-download
 
+#### For GPU run use add `-Mode gpu` 
+.\run_test.ps1 test_xafs -Mode gpu -XafsPooled -AllEmbedders
+
+
 #### Deletes and re-creates all dp_* for current .env embedder model
 ```
 .\run_test.ps1 test_xafs -ResetData
@@ -1356,13 +1355,13 @@ dont need to re-download
 .\run_test.ps1 test_xafs -XafsPooled
 
 #### Run POOLED benchmark, all embedder, all dp
-.\run_test.ps1 test_xafs -XafsPooled -AllEmbedders
+.\run_test.ps1 test_xafs -XafsPooled -AllEmbedders -Mode gpu
 
 #### Fill missing dp__* 
 .\run_test.ps1 test_xafs -AllEmbedders
 
 #### Check what's embedded already
-.\run_test.ps1 test_xafs -XafsStatus
+.\run_test.ps1 test_xafs -XafsStatus -Mode gpu
 
 ##### Extend dataset 
 ```
@@ -1370,6 +1369,9 @@ uv tool run --from huggingface_hub hf download supermemory/xAFS --repo-type data
 .\run_test.ps1 test_xafs -XafsNotebook dp_003
 ```
 dp_013 (max val)
+
+#### Set point limit example `-PointLimit 30`
+.\run_test.ps1 test_xafs -Mode gpu -XafsPooled -AllEmbedders -Rerank -PointLimit 30
 
 
 ### Test results
@@ -1782,3 +1784,153 @@ Hybrid | 14/20 | 17/20 | 0.800
 ```
 
 
+
+
+
+
+
+
+
+
+
+## GPU machine specs
+```
+# CPU
+Get-CimInstance Win32_Processor |
+    Select-Object Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed
+
+# Motherboard
+Get-CimInstance Win32_BaseBoard |
+    Select-Object Manufacturer, Product
+
+# RAM
+Get-CimInstance Win32_PhysicalMemory |
+    Select-Object Manufacturer, PartNumber, Speed, ConfiguredClockSpeed,
+        @{Name="CapacityGB"; Expression={$_.Capacity / 1GB}}
+
+# GPU and VRAM (NVIDIA)
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+
+# Operating system
+Get-CimInstance Win32_OperatingSystem |
+    Select-Object Caption, Version, OSArchitecture
+
+
+# Docker available ram
+[math]::Round((docker info --format '{{.MemTotal}}') / 1GB, 2)
+```
+Component	Specification
+CPU	AMD Ryzen 5 3600
+CPU cores / threads	6 / 12
+CPU base frequency	3.6 GHz
+CPU boost frequency	Up to 4.2 GHz (AMD)
+GPU	NVIDIA GeForce RTX 3090
+VRAM	24 GiB
+RAM	64 GiB (2 × 32 GiB)
+RAM speed	3200 MT/s
+Motherboard	ASRock B450M-HDV R4.0
+NVIDIA driver	610.88
+
+
+## BEIR setup
+### Download FiQA using BEIR (NOT USED)
+```
+docker compose -f docker-compose.test.yml run --rm --no-deps backend python3 -c "from beir import util; util.download_and_unzip('https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip', '/app/tests/datasets/beir')"
+```
+### FiQA example mapping
+
+query-id	corpus-id	score
+1	14255	1
+
+{"_id": "0", "text": "What is considered a business expense on a business trip?", "metadata": {}}
+
+{"_id": "18850", "title": "", "text": "The IRS Guidance pertaining to the subject.  In general the best I can say is your business expense may be deductible.  But it depends on the circumstances and what it is you want to deduct. Travel Taxpayers who travel away from home on business may deduct related   expenses, including the cost of reaching their destination, the cost   of lodging and meals and other ordinary and necessary expenses.   Taxpayers are considered \u201ctraveling away from home\u201d if their duties   require them to be away from home substantially longer than an   ordinary day\u2019s work and they need to sleep or rest to meet the demands   of their work. The actual cost of meals and incidental expenses may be   deducted or the taxpayer may use a standard meal allowance and reduced   record keeping requirements. Regardless of the method used, meal   deductions are generally limited to 50 percent as stated earlier.    Only actual costs for lodging may be claimed as an expense and   receipts must be kept for documentation. Expenses must be reasonable   and appropriate; deductions for extravagant expenses are not   allowable. More information is available in Publication 463, Travel,   Entertainment, Gift, and Car Expenses. Entertainment Expenses for entertaining clients, customers or employees may be   deducted if they are both ordinary and necessary and meet one of the   following tests: Directly-related test: The main purpose of the entertainment activity is the conduct of business, business was actually conducted   during the activity and the taxpayer had more than a general   expectation of getting income or some other specific business benefit   at some future time.   Associated test: The entertainment was associated with the active conduct of the taxpayer\u2019s trade or business and occurred directly   before or after a substantial business discussion. Publication 463 provides more extensive explanation of these tests as   well as other limitations and requirements for deducting entertainment   expenses. Gifts Taxpayers may deduct some or all of the cost of gifts given in the   course of their trade or business. In general, the deduction is   limited to $25 for gifts given directly or indirectly to any one   person during the tax year. More discussion of the rules and   limitations can be found in Publication 463. If your LLC reimburses you for expenses outside of this guidance it should be treated as Income for tax purposes. Edit for Meal Expenses: Amount of standard meal allowance.   The standard meal allowance is   the federal M&IE rate. For travel in 2010, the rate for most small   localities in the United States is $46 a day. Source IRS P463 Alternately you could reimburse at a per diem rate", "metadata": {}}
+
+
+
+### Download NanoQuoraRetrieval using BEIR (NOT USED)
+```
+docker compose -f docker-compose.test.yml run --rm --no-deps -T backend python3 -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='sentence-transformers/NanoBEIR-en', repo_type='dataset', allow_patterns=['*/NanoQuoraRetrieval-*.parquet'], local_dir='/app/tests/datasets/beir/nanoquoraretrieval')"
+```
+OK this one sucks - its a question - same question rephrased mapping 
+```
+Query (145582)
+What is a Scrum Master?
+
+Expected document (145583)
+What are the roles and responsibilities of a Scrum Master?
+```
+
+### Download NanoHotpotQA using BEIR (NOT USED)
+- 5,090 documents
+- 50 queries
+- 100 relevance mappings
+- Wikipedia passages, with questions requiring information from multiple documents.
+```
+docker compose -f docker-compose.test.yml run --rm --no-deps -T backend python3 -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='sentence-transformers/NanoBEIR-en', repo_type='dataset', allow_patterns=['*/NanoHotpotQA-*.parquet'], local_dir='/app/tests/datasets/beir/nanohotpotqa')"
+```
+Bad - expects a multi-hop search system >
+```
+1. Search for the original query.
+2. Retrieve document 1.
+3. Extract Kealakekua Bay from it.
+4. Perform another search using that information.
+5. Retrieve document 2.
+```
+Venote is one shot retrieval.
+
+### Download NanoMSMARCO using BEIR
+- 5,043 documents
+- 50 queries
+- 50 relevance mappings
+- Real-world Bing search queries mapped to relevant web passages, with one passage marked as relevant for each query.
+```
+docker compose -f docker-compose.test.yml run --rm --no-deps backend python3 -c "from huggingface_hub import snapshot_download; snapshot_download('sentence-transformers/NanoBEIR-en', repo_type='dataset', allow_patterns=['corpus/NanoMSMARCO-*.parquet','queries/NanoMSMARCO-*.parquet','qrels/NanoMSMARCO-*.parquet'], local_dir='/app/tests/datasets/beir/nanomsmarco')"
+```
+
+### Download NanoNQ using BEIR
+- 5,035 documents
+- 50 queries
+- 57 relevance mappings
+- Natural language questions from real Google search queries mapped to relevant Wikipedia passages containing answers.
+```
+docker compose -f docker-compose.test.yml run --rm --no-deps -T backend python3 -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='sentence-transformers/NanoBEIR-en', repo_type='dataset', allow_patterns=['*/NanoNQ-*.parquet'], local_dir='/app/tests/datasets/beir/nanonq')"
+```
+Example mapping:
+```
+Query (test1009)
+who plays heather in beauty and the beast
+
+Expected document (doc35719)
+Nicole Gale Anderson[1] (born August 29, 1990) is a Filipino-American actress. She is best known for her role as Heather Chandler on The CW series Beauty & the Beast. She is also known for her roles as Macy Misa in the Disney Channel Original Series Jonas, and as Kelly Parker and Miranda Collins respectively on the ABC Family series Make It or Break It and Ravenswood.
+```
+
+
+### Download NanoFiQA2018 using BEIR
+- 4,598 documents (4,571 non-empty)
+- 50 queries
+- 123 relevance mappings
+- Financial questions mapped to relevant answers from the Stack Exchange platform, covering topics such as taxation, investments, banking and personal finance.
+```
+docker compose -f docker-compose.test.yml run --rm --no-deps -T backend python3 -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='sentence-transformers/NanoBEIR-en', repo_type='dataset', allow_patterns=['*/NanoFiQA2018-*.parquet'], local_dir='/app/tests/datasets/beir/nanofiqa2018')"
+```
+Example mapping
+```
+Query (6787)
+Would it make sense to sell a stock, then repurchase it for tax purposes?
+
+Expected document (587120)
+What you're talking about is called "tax gain harvesting," and it is considered good tax management. From The Oblivious Investor, investors in the 10% or 15% bracket pay 0% tax on long-term capital gains. For an interesting take on never paying income taxes again, check out Go Curry Cracker. You can claim up to $70,000 or so in capital gains before paying any taxes if you are the 10% or 15% tax bracket.
+```
+
+
+# Note 
+Okay
+Today plan:
+- Programming side: 
+    - reranking after fuse (after all) (No.)
+    - tests on cpu , possibly extra embedders
+
+- Writing side:
+    - tests, missing explanations
+    - AI declaration
