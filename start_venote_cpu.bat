@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0" || exit /b 1
 
-docker compose -f docker-compose.cpu.yml up -d --build
+docker compose -f docker-compose.cpu.yml up -d --pull missing
 if errorlevel 1 (
     echo Could not start VeNote CPU. Check the Docker output above.
     pause

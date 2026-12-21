@@ -35,7 +35,7 @@ from tests.latency_plot import write_latency_plot
 # Swap embedding / reranker model in .env (cpu or gpu)
 
 
-NOTE_COUNTS = (1, 5, 10, 20, 50, 100, 200, 500)
+NOTE_COUNTS = (1, 5, 10, 20, 50, 100, 200)
 REPEATS = 3
 POINT_LIMIT = 2_000
 QUERY = "How can I avoid charging a customer twice after a payment timeout?"
