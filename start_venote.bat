@@ -1,8 +1,17 @@
 @echo off
-cd /d "%~dp0"
+setlocal
+cd /d "%~dp0" || exit /b 1
 
-docker compose up -d
-if errorlevel 1 exit /b 1
+set "venote_image_args=--no-build --pull never"
+docker compose config --environment | findstr /x /c:"HF_HUB_OFFLINE=0" >nul
+if not errorlevel 1 set "venote_image_args=--pull missing"
+
+docker compose up -d %venote_image_args%
+if errorlevel 1 (
+    echo Could not start VeNote GPU. For initial setup, set HF_HUB_OFFLINE=0 in .env and run this again.
+    pause
+    exit /b 1
+)
 
 echo Waiting for Venote...
 for /l %%i in (1,1,120) do (
