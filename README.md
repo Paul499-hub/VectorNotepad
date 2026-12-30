@@ -1,6 +1,7 @@
 # VeNote
 A local Markdown note-management application with semantic and keyword search.
-<img width="1887" height="900" alt="image" src="https://github.com/user-attachments/assets/5da044d5-d169-4b68-97e0-f5a808c4e591" />
+<img width="1914" height="978" alt="image" src="https://github.com/user-attachments/assets/4f8cce0d-4cf2-4977-bb58-8ca5417c9141" />
+
 
 ## First-time setup
 1. Download or clone the project into a permanent folder.
