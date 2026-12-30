@@ -7,6 +7,7 @@ A local Markdown note-management application with semantic and keyword search.
 2. Start Docker Desktop and wait until it is ready.
 3. Choose a setup (cpu or gpu) and copy its environment template to the filename shown below. Keep both files in the project folder.
 4. For first-time setup, set `HF_HUB_OFFLINE=0` in the environment file and double-click the matching start file. The first launch builds the Docker image and downloads the embedding model.
+Also after startup, use one reranking query to lazy load/download reranker model.
 5. Once your models are cached, set `HF_HUB_OFFLINE=1` for offline use. The GPU launcher defaults to this mode and uses the existing Docker images.
 
 | Setup | Copy this template | To this filename | Start | Stop | Browser address |
