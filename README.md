@@ -1,5 +1,25 @@
 # VeNote
-A local Markdown note-management application with semantic and keyword search.
+A local Markdown note-management application with support for multiple keyword and semantic search strategies : 
+- vector search
+- keyword substring search
+- BM25 search
+- (BM25 + vector search) joined using reciprocal rank fusion (RRF)
++ optional reranking for vector search accuracy boost.
+
+Implementation allows changing searching parameters such as:
+- embedding models (.env)
+- reranking models (.env)
+- chunk limit (http://127.0.0.1:48721/docs/embed/update_vec_chunk_limit/{chunk_limit})
+- chunk overlap (http://127.0.0.1:48721/docs/embed/update_vec_chunk_overlap/{chunk_overlap})
+
+Application can run offline after initial image/model downloads (also use reranked search once - since it's lazy loaded) using 
+```.env
+HF_HUB_OFFLINE=1
+```
+0 means application will expect internet connectivity - NOT OFFLINE
+1 means it will re-use offline cached models/images - OFFLINE
+
+
 <img width="1914" height="978" alt="image" src="https://github.com/user-attachments/assets/4f8cce0d-4cf2-4977-bb58-8ca5417c9141" />
 
 
