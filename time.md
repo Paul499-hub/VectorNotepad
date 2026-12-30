@@ -1887,6 +1887,14 @@ Venote is one shot retrieval.
 ```
 docker compose -f docker-compose.test.yml run --rm --no-deps backend python3 -c "from huggingface_hub import snapshot_download; snapshot_download('sentence-transformers/NanoBEIR-en', repo_type='dataset', allow_patterns=['corpus/NanoMSMARCO-*.parquet','queries/NanoMSMARCO-*.parquet','qrels/NanoMSMARCO-*.parquet'], local_dir='/app/tests/datasets/beir/nanomsmarco')"
 ```
+Example mapping:
+```
+Query (924398)
+what were the terms of the treaty of nanjing
+
+Expected document (7813557)
+Treaty of Nanjing 1842. Treaty of Nanjing was the result of China's humiliating defeat at the hands of the British in the Opium War. Britain took the island of Hong Kong, a very important trading port.
+```
 
 ### Download NanoNQ using BEIR
 - 5,035 documents

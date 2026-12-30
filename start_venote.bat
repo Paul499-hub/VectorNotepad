@@ -1,31 +1,27 @@
 @echo off
-setlocal
 cd /d "%~dp0" || exit /b 1
 
-set "venote_image_args=--no-build --pull never"
-docker compose config --environment | findstr /x /c:"HF_HUB_OFFLINE=0" >nul
-if not errorlevel 1 set "venote_image_args=--pull missing"
-
-docker compose up -d %venote_image_args%
+docker compose -f docker-compose.yml up -d --pull missing
 if errorlevel 1 (
-    echo Could not start VeNote GPU. For initial setup, set HF_HUB_OFFLINE=0 in .env and run this again.
+    echo Could not start VeNote GPU. Check the Docker output above.
     pause
     exit /b 1
 )
 
-echo Waiting for Venote...
+echo Waiting for VeNote GPU...
 for /l %%i in (1,1,120) do (
     curl.exe --silent --fail --max-time 2 --output NUL http://127.0.0.1:48721/
     if not errorlevel 1 goto ready
     timeout /t 2 /nobreak >nul
 )
 
-echo Venote did not become ready. Check docker compose logs backend.
+echo VeNote GPU did not become ready. Recent backend logs:
+docker compose -f docker-compose.yml logs --tail 40 backend
 pause
 exit /b 1
 
 :ready
-docker compose exec backend python3 -m app.unlock_client
+docker compose -f docker-compose.yml exec backend python3 -m app.unlock_client
 if errorlevel 1 exit /b 1
 
 start "" "http://127.0.0.1:48721/ui/home"
